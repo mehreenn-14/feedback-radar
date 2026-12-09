@@ -28,7 +28,19 @@
     },
     "totalWallSec": 38.448600000023845
   },
-  "roman_urdu": null,
+  "roman_urdu": {
+    "rows": 25,
+    "inferSec": 4.110299999952316,
+    "secPer100": 16.441199999809264,
+    "sentimentSec": 3.2562999999523163,
+    "themesSec": 0.854,
+    "loadInfo": {
+      "alreadyLoaded": false,
+      "firstLoadMs": 46146.30000001192,
+      "downloadedBytes": 91978747
+    },
+    "totalWallSec": 51.06089999997616
+  },
   "console_errors": [],
   "page_errors": []
 }

@@ -49,18 +49,19 @@ All model licenses and quantized ONNX file sizes were verified directly from the
 
 ## Evaluation Summary (Deployed Browser Pipeline)
 
-Evaluated in headless Chrome directly on this Static Space against 60 restaurant reviews (labels were **first drafted by an AI assistant, then reviewed and corrected by the author** — currently `7 / 60` reviewed, `3` changed; no threshold was tuned on these labels):
+Evaluated in headless Chrome directly on this Static Space against 60 English restaurant reviews (labels were **first drafted by an AI assistant, then reviewed and corrected by the author** — `60 / 60` reviewed, `3` changed; no threshold was tuned on these labels) plus 25 human-authored Roman Urdu reviews:
 
-- **Sentiment (`N = 60`):** Accuracy **0.800** (48/60), Macro-F1 **0.573** (`negative` F1 `0.870`, `positive` F1 `0.848`, `neutral` F1 `0.000` on 8 neutral reviews).
+- **English Sentiment (`N = 60`):** Accuracy **0.800** (48/60), Macro-F1 **0.573** (`negative` F1 `0.870`, `positive` F1 `0.848`, `neutral` F1 `0.000` on 8 neutral reviews).
+- **Roman Urdu / Mixed Sentiment (`N = 25`):** Accuracy **0.520** (13/25, **-0.280** vs. English), Macro-F1 **0.284** — `8 / 9` positive Roman Urdu reviews are misclassified as negative, and the automatic non-English warning triggers cleanly (`88%` flagged).
 - **Themes (`N = 60`, multi-label):** Micro P / R / F1 = `0.804 / 0.297 / 0.434`; Macro-F1 across themes with `>= 5` examples (6/7 themes) = **0.400** (`delivery` has 3 examples and is *not reliably measured*).
-- **Python FP32 vs. Browser ONNX `q8` parity (`N = 210` across `to_label.csv` + `demo_150.csv`):** **96.19%** sentiment agreement (`202 / 210`) and **91.9%–100.0%** per-theme agreement.
+- **Python FP32 vs. Browser ONNX `q8` parity:** **96.19%** sentiment agreement (`202 / 210` across English `to_label.csv` + `demo_150.csv`), **100.0%** (`25 / 25`) on Roman Urdu, and **91.9%–100.0%** per-theme agreement.
 - **Local Chrome timings:** one-time download **~87.7 MB** (cached by the browser after first visit); `demo_150.csv` (150 reviews) completes in ~1.7–1.9 minutes (~66–75s per 100 reviews on a 2-core laptop CPU).
 
 ---
 
 ## Known Limitations & Responsible Use
 
-- **Small, partially reviewed evaluation set:** 60 evaluation reviews (`7/60` human-reviewed so far) and rare themes (`delivery` support 3, `order accuracy` 5, `cleanliness` 6) mean precision/recall estimates have wide uncertainty.
+- **Small evaluation set & rare themes:** 60 evaluation reviews (100% author-reviewed) and rare themes (`delivery` support 3, `order accuracy` 5, `cleanliness` 6) mean precision/recall estimates have wide uncertainty.
 - **Simulated demo metadata & dine-in skew:** `date` and `branch` in `demo_150.csv` are **SIMULATED**. Underlying Yelp reviews predominantly reflect dine-in visits rather than modern delivery apps.
 - **One-time download & row cap:** The first visit downloads ~87.7 MB of ONNX weights (cached locally thereafter). Files over `500` rows analyse a reproducible 500-row sample. Long reviews are truncated to 256 tokens (head+tail).
 - **Bias & misuse risks:** Pretrained English models can reflect dialect or cultural biases. **Never use automated review scores alone to penalize or discipline individual staff members** — always read the full customer reviews and verify context directly.

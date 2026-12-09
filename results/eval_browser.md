@@ -5,7 +5,7 @@ Evaluates the **actual deployed browser app** (`space/index.html` + `space/worke
 - **Sentiment model (ONNX `q8`):** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` (`max_prob < 0.75 -> neutral`, 256-token head+tail truncation)
 - **Theme model (ONNX `q8`):** `Xenova/all-MiniLM-L6-v2` (`sentence_level`, std `>= 0.45`, delivery hybrid `>= 0.15`, wait-time masked)
 - **Browser download & speed (local Chrome):** one-time download `87.72 MB` (`firstLoad = 28.2s`); `to_label.csv` (60 rows): `38.42s` (`64.03s / 100`); `demo_150.csv` (150 rows): `113.23s` (`75.49s / 100`).
-- **Label provenance & leakage note:** Evaluation labels in `data/to_label.csv` were first drafted by an AI assistant, then reviewed and corrected by the author (`7 / 60` reviewed, `3` changed as of this run). **No threshold was tuned on these labels.**
+- **Label provenance & leakage note:** Evaluation labels in `data/to_label.csv` were first drafted by an AI assistant, then reviewed and corrected by the author (`60 / 60` reviewed, `3` changed). **No threshold was tuned on these labels.**
 
 ---
 
@@ -119,4 +119,27 @@ Evaluates the **actual deployed browser app** (`space/index.html` + `space/worke
 
 ## 4. Roman Urdu / Mixed-Language Browser Evaluation
 
-*Skipped: `data/roman_urdu_placeholder.csv` has 0 labeled rows. Add reviews (`review,true_sentiment`) and re-run `tests/run_browser_eval.py` to evaluate Roman Urdu in the browser.*
+| Dataset | Rows | Accuracy | Macro-F1 | Delta vs. English Accuracy |
+| :--- | ---: | ---: | ---: | ---: |
+| English (`data/to_label.csv`) | 60 | 0.800 | 0.573 | — |
+| Roman Urdu (`data/roman_urdu_placeholder.csv`) | 25 | 0.520 | 0.284 | -0.280 (Macro-F1 -0.289) |
+
+- **Browser runtime:** `4.11s` (`16.44s / 100 reviews`)
+- **Python FP32 vs. Browser ONNX `q8` sentiment parity (Roman Urdu):** **25 / 25 (100.0%)**
+- **Automatic non-English detector:** `88%` flagged non-English (UI warning triggered: **Yes**).
+
+### Roman Urdu Per-Class Precision, Recall & F1 (Browser ONNX)
+
+| Class | Support | Precision | Recall | F1 |
+| :--- | ---: | ---: | ---: | ---: |
+| negative | 13 | 0.545 | 0.923 | 0.686 |
+| neutral | 3 | 0.000 | 0.000 | 0.000 |
+| positive | 9 | 0.333 | 0.111 | 0.167 |
+
+### Roman Urdu Confusion Matrix (Rows = True, Columns = Predicted)
+
+| True \ Predicted | negative | neutral | positive |
+| :--- | ---: | ---: | ---: |
+| **negative** | 12 | 0 | 1 |
+| **neutral** | 2 | 0 | 1 |
+| **positive** | 8 | 0 | 1 |

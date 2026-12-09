@@ -450,6 +450,18 @@ def main() -> None:
     # 5. Optional secondary star-rating sanity check
     star_res = None if args.skip_star_check else run_star_sanity_check(args.star_sample)
 
+    # Read exact label provenance from data/labels_review.csv if available
+    provenance_note = "Evaluation labels in `data/to_label.csv` were first drafted by an AI assistant, then reviewed and corrected by the author."
+    review_log_path = Path("data/labels_review.csv")
+    if review_log_path.exists():
+        rl_df = pd.read_csv(review_log_path).fillna("")
+        n_rev = int((rl_df["reviewed"].astype(str).str.strip().str.lower() == "yes").sum())
+        n_chg = int((rl_df["changed"].astype(str).str.strip().str.lower() == "yes").sum())
+        provenance_note = (
+            f"Evaluation labels in `{args.labels}` were first drafted by an AI assistant, "
+            f"then reviewed and corrected by the author (`{n_rev} / {len(rl_df)}` reviewed, `{n_chg}` changed)."
+        )
+
     # Render Markdown report
     lines: list[str] = [
         "# Pipeline Evaluation Report",
@@ -457,11 +469,11 @@ def main() -> None:
         f"- **Labeled dataset:** `{args.labels}` (**{len(texts)}** reviews, full file `max_rows=None`)",
         f"- **Sentiment model:** `{DEFAULT_SENTIMENT_MODEL}` (256-token head+tail truncation, `{t_sent:.2f}s` local CPU)",
         f"- **Theme method:** `{METHOD}` (`sentence-transformers/all-MiniLM-L6-v2`, standard threshold `{get_default_threshold(METHOD):.2f}`, delivery hybrid `{DELIVERY_HYBRID_THRESHOLD:.2f}`, wait-time masked, `{t_theme:.2f}s` local CPU)",
-        "- **Leakage disclosure:** **No threshold was tuned on these hand-labeled reviews.** Sensitivity tables below are for post-hoc transparency only.",
+        f"- **Label provenance & leakage disclosure:** {provenance_note} **No threshold was tuned on these labels.** Sensitivity tables below are for post-hoc transparency only.",
         "",
         "---",
         "",
-        "## 1. Sentiment Evaluation (English Hand-Labeled Set)",
+        "## 1. Sentiment Evaluation (English Labeled Set)",
         "",
         f"- **Accuracy:** **{sent_acc:.3f}** ({int(round(sent_acc * len(texts)))}/{len(texts)})",
         f"- **Macro-F1:** **{sent_macro_f1:.3f}**",

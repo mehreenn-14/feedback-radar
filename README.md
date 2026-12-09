@@ -73,7 +73,7 @@ Every license below was verified directly from its Hugging Face model or dataset
 - **PII scan:** Dropped **67** reviews matching email (`0`), phone number (`3`), or URL (`65`) regex patterns (`10,918 -> 10,851` clean restaurant reviews).
 - **Delivery / takeout coverage:** Contextual `DELIVERY_KEYWORDS` matching guaranteed **233 delivery/takeout reviews** inside `data/reviews_sample.csv` (`2,000` reviews, balanced `400` per star `1–5`, plus `20` long reviews `>= 500` words to test truncation).
 - **Demo files (SIMULATED metadata):** `data/reviews_sample.csv` and `data/demo_150.csv` (copied to `space/demo_150.csv`, `150` balanced reviews with `20` delivery/takeout reviews) include **SIMULATED** `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) columns, explicitly labeled as simulated in both the app and this README.
-- **Scale & stretch files:** `data/stress_5000.csv` (`5,000` rows for scale testing) and `data/roman_urdu_placeholder.csv` (header-only `review,true_sentiment` ready for Roman Urdu evaluation).
+- **Scale & stretch files:** `data/stress_5000.csv` (`5,000` rows for scale testing) and `data/roman_urdu_placeholder.csv` (`25` human-authored Roman Urdu / mixed-language reviews with `review,true_sentiment` labels: `9` positive, `13` negative, `3` neutral).
 
 ---
 
@@ -81,15 +81,12 @@ Every license below was verified directly from its Hugging Face model or dataset
 
 The evaluation labels for the 60 reviews in `data/to_label.csv` (tracked in `data/labels_review.csv` and `data/labeling_sheet.xlsx`, with Yelp star ratings hidden) were **first drafted by an AI assistant, then reviewed and corrected by me**.
 
-<!-- Update the counts below as more rows are marked reviewed = yes in data/labels_review.csv -->
-| Review Status (`data/labels_review.csv`) | Count |
+| Review Status (`data/labels_review.csv` & `data/labeling_sheet.xlsx`) | Count |
 | :--- | ---: |
 | Total evaluation reviews | 60 |
-| Rows reviewed by me (`reviewed = yes`) | 7 / 60 (11.7%) |
-| Rows not yet reviewed (`reviewed = no`) | 53 / 60 (88.3%) |
-| Rows changed by me (`changed = yes`) | 3 (42.9% of reviewed rows) |
-
-Because `53 / 60` rows are still pending human review, these labels should be treated as **AI-drafted and partially human-reviewed** rather than fully hand-labeled ground truth.
+| Rows reviewed by me (`reviewed = yes`) | **60 / 60 (100.0%)** |
+| Rows not yet reviewed (`reviewed = no`) | 0 / 60 (0.0%) |
+| Rows changed by me (`changed = yes`) | 3 (5.0% of reviewed rows) |
 
 ---
 
@@ -129,25 +126,24 @@ Evaluated on all **60** reviews in `data/to_label.csv` (`max_rows=None`, local C
 
 ## Evaluation Results (Both Pipelines) & Parity
 
-### A. Python Reference Pipeline (`results/eval.md`, `N = 60`)
-*(Reference evaluation run with `cardiffnlp/twitter-roberta-base-sentiment-latest` + `sentence_level` `all-MiniLM-L6-v2` FP32; DistilBERT FP32 comparison & threshold sensitivity are included in `results/model_comparison.md` and `results/eval.md`.)*
+### A. Python Reference Pipeline (`results/eval.md`, `N = 60` English + `N = 25` Roman Urdu)
+*(Reference FP32 evaluation using the selected `distilbert-base-uncased-finetuned-sst-2-english` + `sentence_level` `all-MiniLM-L6-v2`; full comparison against `cardiffnlp/twitter-roberta-base-sentiment-latest` is in `results/model_comparison.md`.)*
 
-- **Sentiment:** Accuracy = **0.750** (45/60) | Macro-F1 = **0.588**
+- **Sentiment (`N = 60` English):** Accuracy = **0.800** (48/60) | Macro-F1 = **0.577**
 
 | Class | Support | Precision | Recall | F1 | | True \ Pred | neg | neu | pos |
 | :--- | ---: | ---: | ---: | ---: | :--- | :--- | ---: | ---: | ---: |
-| negative | 21 | 0.750 | 0.714 | 0.732 | | **negative** | 15 | 3 | 3 |
-| neutral | 8 | 0.250 | 0.125 | 0.167 | | **neutral** | 3 | 1 | 4 |
-| positive | 31 | 0.806 | 0.935 | 0.866 | | **positive** | 2 | 0 | 29 |
+| negative | 21 | 0.800 | 0.952 | 0.870 | | **negative** | 20 | 0 | 1 |
+| neutral | 8 | 0.000 | 0.000 | 0.000 | | **neutral** | 3 | 0 | 5 |
+| positive | 31 | 0.824 | 0.903 | 0.862 | | **positive** | 2 | 1 | 28 |
 
 - **Themes (`sentence_level`, FP32):** Micro P / R / F1 = `0.830 / 0.319 / 0.461` | Macro-F1 (support `>= 5`, 6/7 themes) = **0.432** (per-theme breakdown in the table above; full threshold sensitivity tables for `0.35–0.55` theme threshold and `0.60–0.90` DistilBERT neutral threshold are in `results/eval.md` — sensitivity only, not used for tuning).
-- **Roman Urdu stretch set:** Skipped (`data/roman_urdu_placeholder.csv` currently has 0 rows).
 - **Secondary star-rating sanity check:** Supported in `evaluate.py` (omitted when run with `--skip-star-check`). Star ratings are **not** ground truth (3-star reviews are often mixed, and 4-star reviews frequently complain about price or wait time).
 
-### B. Deployed Browser ONNX Pipeline (`results/eval_browser.md`, `N = 60`)
+### B. Deployed Browser ONNX Pipeline (`results/eval_browser.md`, `N = 60` English + `N = 25` Roman Urdu)
 *(Evaluated directly through headless Chrome on `space/index.html` running `Xenova/distilbert-base-uncased-finetuned-sst-2-english` `q8` + `Xenova/all-MiniLM-L6-v2` `q8`.)*
 
-- **Sentiment:** Accuracy = **0.800** (48/60) | Macro-F1 = **0.573**
+- **Sentiment (`N = 60` English):** Accuracy = **0.800** (48/60) | Macro-F1 = **0.573**
 
 | Class | Support | Precision | Recall | F1 | | True \ Pred | neg | neu | pos |
 | :--- | ---: | ---: | ---: | ---: | :--- | :--- | ---: | ---: | ---: |
@@ -167,7 +163,18 @@ Evaluated on all **60** reviews in `data/to_label.csv` (`max_rows=None`, local C
 | `order accuracy` | 5 | 1 | 1.000 | 0.200 | 0.333 | |
 | `wait time` | 14 | 6 | 0.833 | 0.357 | 0.500 | |
 
-### C. Python FP32 vs. Browser ONNX `q8` Parity (`results/eval_browser.md`)
+### C. Roman Urdu / Mixed-Language Stretch Evaluation (`data/roman_urdu_placeholder.csv`, `N = 25`)
+Evaluated on **25 human-authored Roman Urdu / mixed-language reviews** (`9` positive, `13` negative, `3` neutral):
+
+| Pipeline | English Accuracy (60) | Roman Urdu Accuracy (25) | Accuracy Delta | Roman Urdu Macro-F1 | Non-English Warning Triggered |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| Python FP32 (`results/eval.md`) | 0.800 | **0.520** (13/25) | **-0.280** | 0.284 (-0.293) | **Yes** (`88%` flagged) |
+| Browser ONNX `q8` (`results/eval_browser.md`) | 0.800 | **0.520** (13/25) | **-0.280** | 0.284 (-0.289) | **Yes** (`88%` flagged) |
+
+- **Python vs. Browser parity on Roman Urdu:** **25 / 25 (100.0%)** (`4.11s` browser runtime, `16.44s / 100`).
+- **Observed failure pattern:** Because DistilBERT SST-2 is trained on English, it predicts `negative` on `22 / 25` Roman Urdu reviews — misclassifying **8 of 9 positive** Roman Urdu reviews as negative (positive recall `0.111`, F1 `0.167`). This empirically confirms why the UI displays both a permanent English-only notice and an automatic non-English warning (`88%` flagged).
+
+### D. Python FP32 vs. Browser ONNX `q8` Parity (`results/eval_browser.md`)
 Comparing the Python FP32 DistilBERT + MiniLM pipeline directly against the deployed browser ONNX `q8` pipeline on the exact same reviews:
 
 - **Sentiment agreement:** `to_label.csv` **58 / 60 (96.67%)** · `demo_150.csv` **144 / 150 (96.00%)** · Combined **202 / 210 (96.19%)** *(exceeds the 95% parity bar; the 8 differing reviews are quantization boundary flips near the `0.75` neutral cutoff)*.
@@ -206,9 +213,9 @@ Comparing the Python FP32 DistilBERT + MiniLM pipeline directly against the depl
 
 ## Known Limitations
 
-- **Small evaluation set:** 60 evaluation reviews (with `7/60` human-reviewed so far) produce wide confidence intervals; metrics should be treated as directional rather than definitive.
+- **Small evaluation set:** 60 evaluation reviews (AI-drafted and 100% reviewed by the author) produce wide confidence intervals; metrics should be treated as directional rather than definitive.
 - **Rare themes have low support:** `delivery` has only `3` positive examples in `data/to_label.csv` (*not reliably measured*), and `order accuracy` (`5`) and `cleanliness` (`6`) are also small.
-- **English-only models:** Both DistilBERT SST-2 and `all-MiniLM-L6-v2` are English models. Accuracy on Urdu, Roman Urdu, and mixed-language reviews is lower. The UI shows a permanent language notice and triggers an automatic warning when an uploaded CSV appears mostly non-English.
+- **English-only models (verified empirically on Roman Urdu):** Both DistilBERT SST-2 and `all-MiniLM-L6-v2` are English models. On our 25-review Roman Urdu set, accuracy drops by **28.0 points** (`0.800 -> 0.520`, Macro-F1 `0.573 -> 0.284`), with `8 / 9` positive Roman Urdu reviews misclassified as negative. The UI shows a permanent language notice and automatically warns when a file appears mostly non-English (`88%` flagged on the Roman Urdu set).
 - **Neutral sensitivity on binary DistilBERT:** Because SST-2 is sharply confident, few reviews fall below `max_prob < 0.75`, giving `0.000` neutral recall on the 8 neutral reviews (though overall accuracy is `0.800`).
 - **Simulated demo metadata:** `date` and `branch` columns in `data/reviews_sample.csv` and `demo_150.csv` are **SIMULATED** for UI demonstration only.
 - **Yelp dine-in skew:** `Yelp/yelp_review_full` largely reflects dine-in visits and predates modern third-party delivery apps; delivery/takeout reviews had to be oversampled to ensure coverage.

@@ -1,61 +1,61 @@
 review_id,ai_sentiment,ai_themes,ai_confidence,true_sentiment,true_themes,changed,change_reason,reviewed
-R001,negative,price; staff,medium,negative,price; staff,,,no
-R002,positive,food quality; price,high,positive,food quality; price,,,no
-R003,positive,food quality; price; staff,high,positive,food quality; price; staff,,,no
-R004,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,no
-R005,negative,staff; wait time,high,negative,staff; wait time,,,no
-R006,positive,food quality; staff,high,positive,food quality; staff,,,no
-R007,negative,price; staff,high,negative,price; staff,,,no
-R008,negative,food quality; price; wait time,high,negative,food quality; price; wait time,,,no
-R009,positive,food quality; staff,high,positive,food quality; staff,,,no
-R010,positive,food quality,high,positive,food quality,,,no
-R011,positive,food quality; staff,high,positive,food quality; staff,,,no
-R012,negative,food quality; price; staff,high,negative,food quality; price; staff,,,no
-R013,negative,food quality; price; staff; wait time,high,negative,food quality; price; staff; wait time,,,no
-R014,negative,food quality; price,high,negative,food quality; price,,,no
-R015,positive,food quality,high,positive,food quality,,,no
-R016,neutral,food quality; price; cleanliness,medium,neutral,food quality; price; cleanliness,,,no
-R017,positive,food quality,high,positive,food quality,,,no
-R018,positive,food quality,high,positive,food quality,,,no
-R019,negative,food quality; price; staff,high,negative,food quality; price; staff,,,no
-R020,negative,food quality; price; staff,high,negative,food quality; price; staff,,,no
-R021,positive,food quality,high,positive,food quality,,,no
-R022,positive,food quality; price,high,positive,food quality; price,,,no
-R023,negative,food quality; staff; wait time,high,negative,food quality; staff; wait time,,,no
-R024,negative,food quality; staff; cleanliness; wait time,high,negative,food quality; staff; cleanliness; wait time,,,no
-R025,positive,staff; wait time,medium,positive,staff; wait time,,,no
-R026,neutral,food quality,high,neutral,food quality,,,no
-R027,positive,food quality; delivery,high,positive,food quality; delivery,,,no
-R028,positive,food quality,high,positive,food quality,,,no
-R029,positive,food quality; price; wait time,high,positive,food quality; price; wait time,,,no
-R030,positive,food quality,high,positive,food quality,,,no
-R031,positive,food quality; price,high,positive,food quality; price,,,no
+R001,negative,price; staff,medium,negative,price; staff,,,yes
+R002,positive,food quality; price,high,positive,food quality; price,,,yes
+R003,positive,food quality; price; staff,high,positive,food quality; price; staff,,,yes
+R004,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,yes
+R005,negative,staff; wait time,high,negative,staff; wait time,,,yes
+R006,positive,food quality; staff,high,positive,food quality; staff,,,yes
+R007,negative,price; staff,high,negative,price; staff,,,yes
+R008,negative,food quality; price; wait time,high,negative,food quality; price; wait time,,,yes
+R009,positive,food quality; staff,high,positive,food quality; staff,,,yes
+R010,positive,food quality,high,positive,food quality,,,yes
+R011,positive,food quality; staff,high,positive,food quality; staff,,,yes
+R012,negative,food quality; price; staff,high,negative,food quality; price; staff,,,yes
+R013,negative,food quality; price; staff; wait time,high,negative,food quality; price; staff; wait time,,,yes
+R014,negative,food quality; price,high,negative,food quality; price,,,yes
+R015,positive,food quality,high,positive,food quality,,,yes
+R016,neutral,food quality; price; cleanliness,medium,neutral,food quality; price; cleanliness,,,yes
+R017,positive,food quality,high,positive,food quality,,,yes
+R018,positive,food quality,high,positive,food quality,,,yes
+R019,negative,food quality; price; staff,high,negative,food quality; price; staff,,,yes
+R020,negative,food quality; price; staff,high,negative,food quality; price; staff,,,yes
+R021,positive,food quality,high,positive,food quality,,,yes
+R022,positive,food quality; price,high,positive,food quality; price,,,yes
+R023,negative,food quality; staff; wait time,high,negative,food quality; staff; wait time,,,yes
+R024,negative,food quality; staff; cleanliness; wait time,high,negative,food quality; staff; cleanliness; wait time,,,yes
+R025,positive,staff; wait time,medium,positive,staff; wait time,,,yes
+R026,neutral,food quality,high,neutral,food quality,,,yes
+R027,positive,food quality; delivery,high,positive,food quality; delivery,,,yes
+R028,positive,food quality,high,positive,food quality,,,yes
+R029,positive,food quality; price; wait time,high,positive,food quality; price; wait time,,,yes
+R030,positive,food quality,high,positive,food quality,,,yes
+R031,positive,food quality; price,high,positive,food quality; price,,,yes
 R032,negative,food quality; staff,low,negative,food quality; staff,no,,yes
-R033,negative,food quality; staff,high,negative,food quality; staff,,,no
-R034,neutral,food quality; staff,high,neutral,food quality; staff,,,no
-R035,positive,food quality,high,positive,food quality,,,no
+R033,negative,food quality; staff,high,negative,food quality; staff,,,yes
+R034,neutral,food quality; staff,high,neutral,food quality; staff,,,yes
+R035,positive,food quality,high,positive,food quality,,,yes
 R036,neutral,food quality; price; staff,medium,neutral,food quality; price; staff,no,,yes
-R037,negative,food quality; price; staff; order accuracy,high,negative,food quality; price; staff; order accuracy,,,no
-R038,positive,food quality; staff,high,positive,food quality; staff,,,no
-R039,positive,food quality; staff,high,positive,food quality; staff,,,no
-R040,negative,food quality; staff,high,negative,food quality; staff,,,no
-R041,positive,food quality; price; wait time,high,positive,food quality; price; wait time,,,no
-R042,negative,food quality,high,negative,food quality,,,no
+R037,negative,food quality; price; staff; order accuracy,high,negative,food quality; price; staff; order accuracy,,,yes
+R038,positive,food quality; staff,high,positive,food quality; staff,,,yes
+R039,positive,food quality; staff,high,positive,food quality; staff,,,yes
+R040,negative,food quality; staff,high,negative,food quality; staff,,,yes
+R041,positive,food quality; price; wait time,high,positive,food quality; price; wait time,,,yes
+R042,negative,food quality,high,negative,food quality,,,yes
 R043,neutral,food quality; staff; order accuracy,medium,neutral,food quality; staff; order accuracy,no,,yes
-R044,negative,food quality,high,negative,food quality,,,no
-R045,positive,food quality,high,positive,food quality,,,no
-R046,negative,food quality; staff,high,negative,food quality; staff,,,no
+R044,negative,food quality,high,negative,food quality,,,yes
+R045,positive,food quality,high,positive,food quality,,,yes
+R046,negative,food quality; staff,high,negative,food quality; staff,,,yes
 R047,positive,food quality; staff; order accuracy,high,positive,food quality; staff; order accuracy; delivery,yes,Takeout place: added delivery,yes
-R048,negative,food quality; order accuracy,high,negative,food quality; order accuracy,,,no
-R049,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,no
-R050,positive,food quality; price; wait time,medium,positive,food quality; price; wait time,,,no
+R048,negative,food quality; order accuracy,high,negative,food quality; order accuracy,,,yes
+R049,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,yes
+R050,positive,food quality; price; wait time,medium,positive,food quality; price; wait time,,,yes
 R051,neutral,food quality; price; cleanliness; wait time,medium,neutral,price; cleanliness; wait time,yes,Standard fare is not a comment on food quality: removed food quality,yes
-R052,negative,food quality; staff; cleanliness,high,negative,food quality; staff; cleanliness,,,no
-R053,neutral,food quality; price,high,neutral,food quality; price,,,no
-R054,negative,food quality,high,negative,food quality,,,no
-R055,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,no
+R052,negative,food quality; staff; cleanliness,high,negative,food quality; staff; cleanliness,,,yes
+R053,neutral,food quality; price,high,neutral,food quality; price,,,yes
+R054,negative,food quality,high,negative,food quality,,,yes
+R055,positive,food quality; staff; wait time,high,positive,food quality; staff; wait time,,,yes
 R056,positive,food quality; price; staff; cleanliness; wait time,high,positive,food quality; price; staff; cleanliness; wait time; delivery,yes,Reviewer buys take-out: added delivery,yes
 R057,positive,food quality; price; staff; cleanliness; order accuracy,medium,positive,food quality; price; staff; cleanliness; order accuracy,no,,yes
-R058,neutral,food quality,high,neutral,food quality,,,no
-R059,positive,food quality; price; staff,high,positive,food quality; price; staff,,,no
-R060,positive,staff,high,positive,staff,,,no
+R058,neutral,food quality,high,neutral,food quality,,,yes
+R059,positive,food quality; price; staff,high,positive,food quality; price; staff,,,yes
+R060,positive,staff,high,positive,staff,,,yes

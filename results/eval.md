@@ -1,32 +1,32 @@
 # Pipeline Evaluation Report
 
-- **Labeled dataset:** `data\to_label_ready.csv` (**60** reviews, full file `max_rows=None`)
-- **Sentiment model:** `cardiffnlp/twitter-roberta-base-sentiment-latest` (256-token head+tail truncation, `28.85s` local CPU)
-- **Theme method:** `sentence_level` (`sentence-transformers/all-MiniLM-L6-v2`, standard threshold `0.45`, delivery hybrid `0.15`, wait-time masked, `7.00s` local CPU)
-- **Leakage disclosure:** **No threshold was tuned on these hand-labeled reviews.** Sensitivity tables below are for post-hoc transparency only.
+- **Labeled dataset:** `data\to_label.csv` (**60** reviews, full file `max_rows=None`)
+- **Sentiment model:** `distilbert-base-uncased-finetuned-sst-2-english` (256-token head+tail truncation, `12.92s` local CPU)
+- **Theme method:** `sentence_level` (`sentence-transformers/all-MiniLM-L6-v2`, standard threshold `0.45`, delivery hybrid `0.15`, wait-time masked, `5.51s` local CPU)
+- **Label provenance & leakage disclosure:** Evaluation labels in `data\to_label.csv` were first drafted by an AI assistant, then reviewed and corrected by the author (`60 / 60` reviewed, `3` changed). **No threshold was tuned on these labels.** Sensitivity tables below are for post-hoc transparency only.
 
 ---
 
-## 1. Sentiment Evaluation (English Hand-Labeled Set)
+## 1. Sentiment Evaluation (English Labeled Set)
 
-- **Accuracy:** **0.750** (45/60)
-- **Macro-F1:** **0.588**
+- **Accuracy:** **0.800** (48/60)
+- **Macro-F1:** **0.577**
 
 ### Per-Class Precision, Recall & F1
 
 | Class | Support | Precision | Recall | F1 |
 | :--- | ---: | ---: | ---: | ---: |
-| negative | 21 | 0.750 | 0.714 | 0.732 |
-| neutral | 8 | 0.250 | 0.125 | 0.167 |
-| positive | 31 | 0.806 | 0.935 | 0.866 |
+| negative | 21 | 0.800 | 0.952 | 0.870 |
+| neutral | 8 | 0.000 | 0.000 | 0.000 |
+| positive | 31 | 0.824 | 0.903 | 0.862 |
 
 ### Confusion Matrix (Rows = True, Columns = Predicted)
 
 | True \ Predicted | negative | neutral | positive |
 | :--- | ---: | ---: | ---: |
-| **negative** | 15 | 3 | 3 |
-| **neutral** | 3 | 1 | 4 |
-| **positive** | 2 | 0 | 29 |
+| **negative** | 20 | 0 | 1 |
+| **neutral** | 3 | 0 | 5 |
+| **positive** | 2 | 1 | 28 |
 
 ---
 
@@ -75,4 +75,11 @@
 
 ## 4. Roman Urdu / Mixed-Language Stretch Evaluation
 
-*Skipped: `data\roman_urdu_placeholder.csv` has 0 labeled rows. Add reviews (`review,true_sentiment`) and re-run `evaluate.py` to compare against English.*
+Evaluated `data\roman_urdu_placeholder.csv` (**25** reviews) alongside the English labeled set:
+
+| Dataset | Rows | Accuracy | Macro-F1 | Delta vs. English Accuracy |
+| :--- | ---: | ---: | ---: | ---: |
+| English (`data\to_label.csv`) | 60 | 0.800 | 0.577 | — |
+| Roman Urdu / Mixed (`data\roman_urdu_placeholder.csv`) | 25 | 0.520 | 0.284 | -0.280 (Macro-F1 -0.293) |
+
+- Automatic non-English detector: `88%` flagged non-English (UI warning triggered: **Yes**).

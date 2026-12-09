@@ -1,0 +1,26 @@
+review_id,review,sentiment,sentiment_confidence,neg_score,pos_score,themes
+ROW001,"Bht hi zabardast biryani thi, garma garam aur masalay bilkul perfect thay.",negative,0.972,0.972,0.028,
+ROW002,Delivery time pe aayi aur rider bhai ka behaviour bhi bht acha tha.,negative,0.9709,0.9709,0.0291,delivery
+ROW003,"Price k hisab se quantity aur taste dono kamaal hain, paisay wasool ho gaye.",negative,0.98,0.98,0.02,
+ROW004,"Safai ka intezam bht umda hai, table aur washroom bilkul neat & clean thay.",negative,0.9755,0.9755,0.0245,cleanliness
+ROW005,"Order bilkul sahi aaya, jo extra chutney aur raita manga tha sab sath tha.",negative,0.9943,0.9943,0.0057,
+ROW006,Waiters bht cooperative thay aur khana 15 minute mein table pe aa gaya.,negative,0.9882,0.9882,0.0118,
+ROW007,"Zabardast taste, bilkul fresh!",positive,0.9995,0.0005,0.9995,
+ROW008,"Maza aa gaya karahi kha k, mutton bilkul gala hua aur fresh tha.",negative,0.9431,0.9431,0.0569,
+ROW009,"Khana bilkul thanda aur bekaar tha, namak bhi bht zyada tha.",negative,0.9846,0.9846,0.0154,
+ROW010,1.5 ghantay wait karwaya aur phir bhi order ghalat bhej diya.,negative,0.984,0.984,0.016,
+ROW011,"Staff ka rawaiya bht rude tha, baat karne ki tameez hi nahi thi.",negative,0.9959,0.9959,0.0041,
+ROW012,"Itni mehngi prices aur portion itna chota, bilkul paisay zaya kiye.",negative,0.9827,0.9827,0.0173,
+ROW013,"Washroom aur kitchen k paas bht gandi badboo thi, zero cleanliness.",negative,0.9993,0.9993,0.0007,cleanliness
+ROW014,Rider ne packet phenk k diya aur drink bhi miss thi order mein.,negative,0.9738,0.9738,0.0262,
+ROW015,Bekar tareen service.,positive,0.8371,0.1629,0.8371,
+ROW016,"Bht slow service thi, adha ghanta sirf menu dene mein laga diya.",negative,0.9921,0.9921,0.0079,
+ROW017,Zinger burger ka taste decent tha lekin fries bilkul soggy aur thanday thay.,negative,0.9819,0.9819,0.0181,
+ROW018,Inki delivery hamesha late hoti hai aur rider call bhi pick nahi karta.,negative,0.9904,0.9904,0.0096,delivery
+ROW019,"Ambience aur cleanliness achi thi, plus staff bhi bht polite tha.",negative,0.8761,0.8761,0.1239,cleanliness
+ROW020,"Online order mein 2 items missing thay, customer support ne bhi koi response nahi diya.",negative,0.9991,0.9991,0.0009,order accuracy; delivery
+ROW021,"Wah ji wah, sirf 2 ghantay mein thanda pizza deliver kar diya, record tod diya aapne.",negative,0.9629,0.9629,0.0371,
+ROW022,"Khana acha tha shayad, lekin itna wait karne k baad bhook hi mar gayi.",negative,0.9885,0.9885,0.0115,
+ROW023,"Rates thode high hain par kabhi kabhi chal jata hai, bura nahi tha.",negative,0.9475,0.9475,0.0525,
+ROW024,Theek tha bas.,positive,0.9658,0.0342,0.9658,
+ROW025,Bilkul bakwas.,negative,0.9755,0.9755,0.0245,

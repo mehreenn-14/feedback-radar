@@ -562,22 +562,70 @@ def run_parity_and_eval_phase() -> None:
     # Optional Roman Urdu browser eval
     roman_section: list[str] = []
     if BROWSER_OUT_ROMAN.exists() and meta.get("roman_urdu"):
+        from pipeline.validate import estimate_non_english_ratio
+
         ru_true = load_strict_labeled_csv(ROMAN_URDU_PATH, require_themes=False)
         ru_br = pd.read_csv(BROWSER_OUT_ROMAN, keep_default_na=False)
-        ru_acc = float(accuracy_score(ru_true["true_sentiment"].tolist(), ru_br["sentiment"].tolist()))
+        ru_y_true = ru_true["true_sentiment"].tolist()
+        ru_y_pred = ru_br["sentiment"].tolist()
+        ru_acc = float(accuracy_score(ru_y_true, ru_y_pred))
         ru_f1 = float(
-            f1_score(ru_true["true_sentiment"].tolist(), ru_br["sentiment"].tolist(), labels=SENTIMENT_CLASSES, average="macro", zero_division=0)
+            f1_score(ru_y_true, ru_y_pred, labels=SENTIMENT_CLASSES, average="macro", zero_division=0)
         )
+        ru_p, ru_r, ru_f1_cls, ru_sup = precision_recall_fscore_support(
+            ru_y_true, ru_y_pred, labels=SENTIMENT_CLASSES, zero_division=0
+        )
+        ru_cm = confusion_matrix(ru_y_true, ru_y_pred, labels=SENTIMENT_CLASSES)
+        ru_py_sent = predict_sentiment(
+            ru_true["review"].tolist(),
+            model_name=DEFAULT_SENTIMENT_MODEL,
+            max_length=MAX_TOKEN_LENGTH,
+            head_tail=True,
+        )
+        ru_parity_n = sum(1 for a, b in zip(ru_py_sent["sentiment"], ru_y_pred) if a == b)
+        ru_non_en_ratio = estimate_non_english_ratio(ru_true["review"].tolist())
+        ru_warn_triggered = ru_non_en_ratio >= 0.30
         roman_section = [
             "| Dataset | Rows | Accuracy | Macro-F1 | Delta vs. English Accuracy |",
             "| :--- | ---: | ---: | ---: | ---: |",
             f"| English (`data/to_label.csv`) | 60 | {sent_acc:.3f} | {sent_macro_f1:.3f} | — |",
             f"| Roman Urdu (`data/roman_urdu_placeholder.csv`) | {len(ru_true)} | {ru_acc:.3f} | {ru_f1:.3f} | {ru_acc - sent_acc:+.3f} (Macro-F1 {ru_f1 - sent_macro_f1:+.3f}) |",
+            "",
+            f"- **Browser runtime:** `{meta['roman_urdu'].get('inferSec', 0.0):.2f}s` (`{meta['roman_urdu'].get('secPer100', 0.0):.2f}s / 100 reviews`)",
+            f"- **Python FP32 vs. Browser ONNX `q8` sentiment parity (Roman Urdu):** **{ru_parity_n} / {len(ru_true)} ({ru_parity_n / len(ru_true) * 100:.1f}%)**",
+            f"- **Automatic non-English detector:** `{ru_non_en_ratio * 100:.0f}%` flagged non-English (UI warning triggered: **{'Yes' if ru_warn_triggered else 'No'}**).",
+            "",
+            "### Roman Urdu Per-Class Precision, Recall & F1 (Browser ONNX)",
+            "",
+            "| Class | Support | Precision | Recall | F1 |",
+            "| :--- | ---: | ---: | ---: | ---: |",
+            *[
+                f"| {cls_name} | {int(ru_sup[idx])} | {ru_p[idx]:.3f} | {ru_r[idx]:.3f} | {ru_f1_cls[idx]:.3f} |"
+                for idx, cls_name in enumerate(SENTIMENT_CLASSES)
+            ],
+            "",
+            "### Roman Urdu Confusion Matrix (Rows = True, Columns = Predicted)",
+            "",
+            "| True \\ Predicted | negative | neutral | positive |",
+            "| :--- | ---: | ---: | ---: |",
+            *[
+                f"| **{cls_name}** | {int(ru_cm[idx, 0])} | {int(ru_cm[idx, 1])} | {int(ru_cm[idx, 2])} |"
+                for idx, cls_name in enumerate(SENTIMENT_CLASSES)
+            ],
         ]
     else:
         roman_section = [
             "*Skipped: `data/roman_urdu_placeholder.csv` has 0 labeled rows. Add reviews (`review,true_sentiment`) and re-run `tests/run_browser_eval.py` to evaluate Roman Urdu in the browser.*"
         ]
+
+    # Dynamic label provenance from data/labels_review.csv
+    prov_counts = "reviewed and corrected by the author"
+    rl_path = Path("data/labels_review.csv")
+    if rl_path.exists():
+        rl_df = pd.read_csv(rl_path).fillna("")
+        n_rev = int((rl_df["reviewed"].astype(str).str.strip().str.lower() == "yes").sum())
+        n_chg = int((rl_df["changed"].astype(str).str.strip().str.lower() == "yes").sum())
+        prov_counts = f"reviewed and corrected by the author (`{n_rev} / {len(rl_df)}` reviewed, `{n_chg}` changed)"
 
     # Render results/eval_browser.md
     lines: list[str] = [
@@ -588,7 +636,7 @@ def run_parity_and_eval_phase() -> None:
         f"- **Sentiment model (ONNX `q8`):** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` (`max_prob < {DISTILBERT_NEUTRAL_THRESHOLD} -> neutral`, 256-token head+tail truncation)",
         f"- **Theme model (ONNX `q8`):** `Xenova/all-MiniLM-L6-v2` (`{METHOD}`, std `>= {SENTENCE_SIMILARITY_THRESHOLD}`, delivery hybrid `>= {DELIVERY_HYBRID_THRESHOLD}`, wait-time masked)",
         f"- **Browser download & speed (local Chrome):** one-time download `{meta['worker_downloaded_mb']:.2f} MB` (`firstLoad = {meta['first_load_sec']:.1f}s`); `to_label.csv` (60 rows): `{meta['to_label_60']['inferSec']:.2f}s` (`{meta['to_label_60']['secPer100']:.2f}s / 100`); `demo_150.csv` (150 rows): `{meta['demo_150']['inferSec']:.2f}s` (`{meta['demo_150']['secPer100']:.2f}s / 100`).",
-        "- **Label provenance & leakage note:** Evaluation labels in `data/to_label.csv` were first drafted by an AI assistant, then reviewed and corrected by the author (`7 / 60` reviewed, `3` changed as of this run). **No threshold was tuned on these labels.**",
+        f"- **Label provenance & leakage note:** Evaluation labels in `data/to_label.csv` were first drafted by an AI assistant, then {prov_counts}. **No threshold was tuned on these labels.**",
         "",
         "---",
         "",
@@ -703,14 +751,64 @@ def run_parity_and_eval_phase() -> None:
     )
 
 
+def run_roman_browser_phase(port: int = 8766) -> None:
+    """Run only data/roman_urdu_placeholder.csv through space/index.html and merge into browser_run_meta.json."""
+    from playwright.sync_api import sync_playwright
+
+    with ROMAN_URDU_PATH.open("r", encoding="utf-8", newline="") as fh:
+        ru_raw = list(csv.DictReader(fh))
+    if not ru_raw:
+        raise RuntimeError(f"{ROMAN_URDU_PATH} has 0 rows.")
+
+    meta = json.loads(BROWSER_META_PATH.read_text(encoding="utf-8")) if BROWSER_META_PATH.exists() else {}
+    server, _ = start_static_server(SPACE_DIR, port)
+    url = f"http://127.0.0.1:{port}/"
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome", headless=True)
+            context = browser.new_context(viewport={"width": 1366, "height": 900})
+            page = context.new_page()
+            page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+            page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+            page.goto(url, wait_until="networkidle", timeout=60_000)
+            page.locator("#csv-input").set_input_files(str(ROMAN_URDU_PATH.resolve()))
+            page.locator("#analyze-btn").click()
+            page.wait_for_function(
+                f"() => window.__FEEDBACK_RADAR_LAST_RUN__?.rows === {len(ru_raw)} && document.getElementById('progress-panel').classList.contains('hidden')",
+                timeout=360_000,
+            )
+            page.wait_for_timeout(500)
+            roman_metrics = page.evaluate("() => window.__FEEDBACK_RADAR_LAST_RUN__")
+            roman_rows = page.evaluate("() => window.__FEEDBACK_RADAR_LAST_ROWS__")
+            save_rows_csv(BROWSER_OUT_ROMAN, roman_rows)
+            browser.close()
+
+        meta["roman_urdu"] = roman_metrics
+        BROWSER_META_PATH.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        print(
+            f"[Browser Roman Urdu] {len(roman_rows)} rows done: infer={roman_metrics['inferSec']:.2f}s "
+            f"({roman_metrics['secPer100']:.2f}s/100), notices={roman_metrics.get('notices')}, "
+            f"console_errors={len(console_errors)}, page_errors={len(page_errors)}",
+            flush=True,
+        )
+    finally:
+        server.shutdown()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate deployed browser app in space/ via Playwright + Python parity.")
-    parser.add_argument("--phase", choices=["all", "browser", "parity-eval"], default="all")
+    parser.add_argument("--phase", choices=["all", "browser", "roman-browser", "parity-eval"], default="all")
     parser.add_argument("--port", type=int, default=8766)
     args = parser.parse_args()
 
     if args.phase in ("all", "browser"):
         run_browser_phase(port=args.port)
+    if args.phase == "roman-browser":
+        run_roman_browser_phase(port=args.port)
     if args.phase in ("all", "parity-eval"):
         run_parity_and_eval_phase()
 
