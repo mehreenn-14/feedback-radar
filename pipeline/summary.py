@@ -21,6 +21,7 @@ THEME_DISPLAY_NAMES: dict[str, str] = {
 
 # Named constants for flagging high-negative-rate themes (>50% negative)
 SERIOUS_NEG_PCT_THRESHOLD = 50.0
+MIN_MENTIONS_TO_JUDGE = 5
 LOW_VOLUME_MIN_MENTIONS = 10
 LOW_VOLUME_SHARE = 0.03
 
@@ -70,7 +71,9 @@ def build_summary(results_df: pd.DataFrame, max_quotes: int = 3) -> SummaryResul
         # Fix-first priority score = negative_share * volume (= number of negative mentions)
         fix_score = neg_share * mentions
 
-        if mentions > 0 and pct_neg > SERIOUS_NEG_PCT_THRESHOLD:
+        if mentions < MIN_MENTIONS_TO_JUDGE:
+            severity = "Too few to judge"
+        elif pct_neg > SERIOUS_NEG_PCT_THRESHOLD:
             severity = "Serious (low volume)" if mentions < low_volume_cutoff else "Serious"
         else:
             severity = ""

@@ -16,11 +16,12 @@ from pipeline import (
     DEFAULT_MAX_ROWS,
     DEFAULT_SENTIMENT_MODEL,
     MAX_TOKEN_LENGTH,
+    METHOD,
     THEME_MODEL_NAME,
-    THEME_SIMILARITY_THRESHOLD,
     build_summary,
     create_monthly_trend_chart,
     create_theme_sentiment_chart,
+    get_default_threshold,
     load_and_validate_csv,
     load_sentiment_model,
     load_theme_model,
@@ -86,7 +87,7 @@ def run_analysis(
 
     themes_lists, _ = predict_themes(
         texts,
-        threshold=THEME_SIMILARITY_THRESHOLD,
+        method=METHOD,
         progress_cb=_theme_progress,
     )
     t_theme = time.perf_counter() - t_theme_start
@@ -215,8 +216,9 @@ Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **W
 
         gr.Markdown(
             "**How the Fix-First table is ranked:** Themes are ordered by the **number of negative mentions** "
-            "(equivalent to `% negative × mentions`, ties broken by `% negative`). Any theme with **more than 50% negative** "
-            "mentions is flagged as **Serious** (or **Serious (low volume)** when based on few mentions)."
+            "(equivalent to `% negative × mentions`, ties broken by `% negative`). Any theme with at least **5 mentions** "
+            "and **more than 50% negative** is flagged as **Serious** (or **Serious (low volume)** when volume is small); "
+            "themes with fewer than 5 mentions are marked **Too few to judge**."
         )
         fix_table_out = gr.Dataframe(
             label="What to Fix First (Ranked by Number of Negative Mentions)",
@@ -235,7 +237,7 @@ Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **W
         gr.Markdown(
             f"""
 ---
-*Runs on free CPU. Models loaded once at startup: `{DEFAULT_SENTIMENT_MODEL}` (CC BY 4.0) & `{THEME_MODEL_NAME}` (Apache 2.0). Theme similarity threshold: `{THEME_SIMILARITY_THRESHOLD}` (fixed up front, not tuned on test labels).*
+*Runs on free CPU. Models loaded once at startup: `{DEFAULT_SENTIMENT_MODEL}` (CC BY 4.0) & `{THEME_MODEL_NAME}` (Apache 2.0). Theme method: `{METHOD}` (threshold `{get_default_threshold(METHOD)}`, fixed up front; not tuned on test labels).*
 """
         )
 

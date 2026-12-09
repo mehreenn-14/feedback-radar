@@ -11,12 +11,18 @@ from .sentiment import (
     predict_sentiment,
 )
 from .themes import (
+    METHOD,
+    SENTENCE_SIMILARITY_THRESHOLD,
     THEME_DEFINITIONS,
     THEME_MODEL_NAME,
     THEME_NAMES,
     THEME_SIMILARITY_THRESHOLD,
+    clear_sentence_cache,
+    get_default_threshold,
     load_theme_model,
     predict_themes,
+    predict_themes_detailed,
+    split_sentences,
 )
 from .summary import build_summary, create_monthly_trend_chart, create_theme_sentiment_chart
 
@@ -31,12 +37,18 @@ __all__ = [
     "ROBERTA_MODEL",
     "load_sentiment_model",
     "predict_sentiment",
+    "METHOD",
+    "SENTENCE_SIMILARITY_THRESHOLD",
     "THEME_DEFINITIONS",
     "THEME_MODEL_NAME",
     "THEME_NAMES",
     "THEME_SIMILARITY_THRESHOLD",
+    "clear_sentence_cache",
+    "get_default_threshold",
     "load_theme_model",
     "predict_themes",
+    "predict_themes_detailed",
+    "split_sentences",
     "build_summary",
     "create_theme_sentiment_chart",
     "create_monthly_trend_chart",
