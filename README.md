@@ -25,7 +25,7 @@ Designed for a non-technical restaurant owner who wants fast, clear answers to t
 2. **Sentiment Classification (`pipeline/sentiment.py`)** — Pretrained transformer loaded **once at startup** (never per click), running batched length-sorted CPU inference with live progress and estimated time remaining (ETA). Long reviews are truncated to **256 tokens using head+tail truncation** (keeping the first 127 and last 127 content tokens + 2 special tokens) so both opening context and closing verdicts are preserved.
    - Primary 3-class model: `cardiffnlp/twitter-roberta-base-sentiment-latest` (`negative`, `neutral`, `positive`).
    - Comparison binary model (evaluated in `compare.py`): `distilbert-base-uncased-finetuned-sst-2-english`, with low-confidence predictions (`max_prob < 0.75`) mapped to `"neutral"` to handle the binary-to-3-class label mismatch explicitly.
-3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`). Two methods are implemented and controlled by the `METHOD` constant (default: `"sentence_level"`, with both kept available for `compare.py` so the final choice is based on the hand-labeled set):
+3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`). Two methods are implemented and controlled by the `METHOD` constant (default: `"sentence_level"`, with both kept available for `compare.py` so the final choice is based on the 60-review evaluation set):
    - **`whole_review`** (threshold `0.35`): embeds each full review into one vector and compares it to each theme description.
    - **`sentence_level`** (default): splits each review into sentences with a lightweight rule-based regex splitter (no heavy model), embeds unique sentences in batches (with an in-memory cache), and assigns a theme if **any** sentence matches:
      - **Standard themes (`food quality`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`):** cosine similarity `>= 0.45` (`SENTENCE_SIMILARITY_THRESHOLD`).
@@ -34,13 +34,13 @@ Designed for a non-technical restaurant owner who wants fast, clear answers to t
 4. **Non-Generative Summary (`pipeline/summary.py`)** — No generative LLM. Ranks themes by the **number of negative mentions** (equivalent to `negative share × volume`, ties broken by `% negative`), shows `% Negative` directly beside `Mentions`, flags themes with **at least 5 mentions and over 50% negative** as **`Serious`** (or **`Serious (low volume)`** when mentions fall below `max(10, 3% of reviews)`), marks themes with **fewer than 5 mentions** as **`Too few to judge`**, extracts the 2–3 most negative customer quotes per theme, generates a plain-English summary from deterministic templates, and renders interactive Plotly charts.
 
 ### Threshold, Hybrid Rule & Theme Description Methodology (No Test-Set Leakage)
-- All thresholds, the hybrid delivery rule, and the wait-time masking were chosen strictly from **unlabeled data** (`data/reviews_sample.csv`) — **none of the 60 hand-labeled reviews in `data/to_label.csv` were inspected or used**:
+- All thresholds, the hybrid delivery rule, and the wait-time masking were chosen strictly from **unlabeled data** (`data/reviews_sample.csv`) — **none of the 60 evaluation reviews in `data/to_label.csv` were inspected or used**:
   - `THEME_SIMILARITY_THRESHOLD = 0.35` (`whole_review`) and `DISTILBERT_NEUTRAL_THRESHOLD = 0.75` (binary DistilBERT neutral mapping) were fixed up front.
   - `SENTENCE_SIMILARITY_THRESHOLD = 0.45` (`sentence_level`) was chosen up front from unlabeled `reviews_sample.csv` because taking the max over ~9.5 sentences per review raises baseline similarity relative to a single whole-review vector (`0.40` over-triggered broad themes; `0.50` reduced rare themes too sharply).
   - **Hybrid delivery rule (`DELIVERY_HYBRID_THRESHOLD = 0.15`):** chosen from unlabeled `reviews_sample.csv`, where pure sentence similarity at `0.45` missed most delivery/takeout reviews (`54` vs. `233` keyword-matched reviews) while letting in non-delivery sentences. Combining the contextual `DELIVERY_KEYWORDS` matcher with `>= 0.15` retains `217` of `233` keyword-matched reviews while filtering out the `16` lowest-similarity incidental mentions (such as `"to-go cup"` or `"to-go box"`).
   - **Wait-time masking:** chosen after observing unlabeled `"wait staff"` / `"waitress"` sentences triggering `wait time`; replacing those 5 terms with `"staff"` before wait-time scoring reduced unlabeled wait-time matches from `274 -> 243` while preserving genuine wait complaints.
 - The **theme descriptions were NOT fixed up front**: they were refined after inspecting **30 unlabeled reviews** from `data/reviews_sample.csv` (15 random `order accuracy` matches and 15 random `staff` matches) while keeping the `0.35` threshold constant.
-- The **final choice between `whole_review` and `sentence_level`** (and between the two sentiment models) will be made on the 60 hand-labeled reviews via `compare.py`, and `evaluate.py` will also report a sensitivity table across 5 threshold values.
+- The **final choice between `whole_review` and `sentence_level`** (and between the two sentiment models) will be made on the 60-review evaluation set via `compare.py`, and `evaluate.py` will also report a sensitivity table across 5 threshold values.
 
 | Theme | Anchor Description (`pipeline/themes.py`) | `whole_review` (`>=0.35`) on `reviews_sample.csv` | `sentence_level` (`>=0.45`, deliv hybrid `>=0.15`, wait masked) |
 | :--- | :--- | ---: | ---: |
@@ -117,11 +117,25 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 
 ---
 
+## How the evaluation labels were made
+
+The evaluation labels for the 60 reviews in `data/to_label.csv` (tracked in `data/labels_review.csv` and `data/labeling_sheet.xlsx`, with Yelp star ratings hidden) were **first drafted by an AI assistant, then reviewed and corrected by me**.
+
+<!-- Update the counts below as more rows are marked reviewed = yes in data/labels_review.csv -->
+| Review Status (`data/labels_review.csv`) | Count |
+| :--- | ---: |
+| Total evaluation reviews | 60 |
+| Rows reviewed by me (`reviewed = yes`) | 7 / 60 (11.7%) |
+| Rows not yet reviewed (`reviewed = no`) | 53 / 60 (88.3%) |
+| Rows changed by me (`changed = yes`) | 3 (42.9% of reviewed rows) |
+
+---
+
 ## Model Comparison & Evaluation Results
 
-*Pending human hand-labeling of `data/to_label.csv` (60 reviews, star ratings hidden) and optional Roman Urdu reviews in `data/roman_urdu_placeholder.csv`.*
+*Evaluation scripts are ready; results will be populated once label review is finalized and `compare.py`, `evaluate.py`, and `failure_analysis.py` are run (including optional Roman Urdu reviews in `data/roman_urdu_placeholder.csv`).*
 
-- **Model & theme comparison (`compare.py`):** Compares `distilbert-base-uncased-finetuned-sst-2-english` (neutral threshold `0.75`) vs. `cardiffnlp/twitter-roberta-base-sentiment-latest` (accuracy, macro-F1, sec/100 reviews) AND compares `whole_review` vs. `sentence_level` theme tagging (per-theme precision, recall, F1, labeled support counts marking `< 5` as *"not reliably measured"*, overall micro/macro-F1, and sec/100 reviews) on the 60 hand-labeled reviews, saving results to `results/model_comparison.md`.
+- **Model & theme comparison (`compare.py`):** Compares `distilbert-base-uncased-finetuned-sst-2-english` (neutral threshold `0.75`) vs. `cardiffnlp/twitter-roberta-base-sentiment-latest` (accuracy, macro-F1, sec/100 reviews) AND compares `whole_review` vs. `sentence_level` theme tagging (per-theme precision, recall, F1, labeled support counts marking `< 5` as *"not reliably measured"*, overall micro/macro-F1, and sec/100 reviews) on the 60 evaluation reviews, saving results to `results/model_comparison.md`.
 - **Pipeline evaluation (`evaluate.py`):** Will report sentiment accuracy, per-class precision/recall/F1, confusion matrix, multi-label theme precision/recall **with labeled support count for every theme** (marking any theme with `< 5` labeled examples as *"not reliably measured"*), threshold sensitivity tables, and Roman Urdu accuracy delta.
 - **Secondary sanity check (star ratings):** Will report agreement between pipeline sentiment and Yelp star ratings across the full 2,000-row sample. **Star ratings are NOT ground truth** (e.g., 3-star reviews are often mixed or mildly negative, and some 4-star reviews complain about wait time or price).
 - **Failure analysis (`failure_analysis.py`):** Will export misclassified reviews for human inspection and 5+ written failure-case explanations.
@@ -139,7 +153,7 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 - `build_data.py` — Streams 20,000 rows from `Yelp/yelp_review_full` and builds `data/reviews_sample.csv`, `data/demo_150.csv`, `data/stress_5000.csv`, `data/to_label.csv`, and `data/roman_urdu_placeholder.csv`.
 
 ### Evaluation, Comparison & Tests
-- `compare.py` — Compares both sentiment models (`distilbert-base-uncased-finetuned-sst-2-english` vs. `cardiffnlp/twitter-roberta-base-sentiment-latest`) and both theme methods (`whole_review` vs. `sentence_level`) on hand-labeled `data/to_label.csv` → writes `results/model_comparison.md`.
+- `compare.py` — Compares both sentiment models (`distilbert-base-uncased-finetuned-sst-2-english` vs. `cardiffnlp/twitter-roberta-base-sentiment-latest`) and both theme methods (`whole_review` vs. `sentence_level`) on `data/to_label.csv` → writes `results/model_comparison.md`.
 - `evaluate.py` — Evaluates the final pipeline (`max_rows=None`) on `data/to_label.csv` (and optional `data/roman_urdu_placeholder.csv`), including confusion matrix, per-theme support & `"not reliably measured"` flags (`< 5` examples), threshold sensitivity tables (sensitivity only), and optional star-rating sanity check → writes `results/eval.md`.
 - `failure_analysis.py` — Exports all misclassified sentiment and theme cases with confidence/similarity scores → writes `results/failures.md`.
 - `tests/run_edge_case_tests.py` — Runs 8 edge-case & scale tests (empty CSV, header-only, missing column, `"text"` alias, CP1252 encoding, 500-word review, 5,000-row 500-cap test, blank/duplicate rows) → writes `results/edge_case_tests.md`.
@@ -163,7 +177,7 @@ python app.py
 ### Running Evaluation & Test Scripts
 
 ```bash
-# After hand-labeling data/to_label.csv (and optionally data/roman_urdu_placeholder.csv):
+# Once label review in data/to_label.csv (and optionally data/roman_urdu_placeholder.csv) is ready:
 python compare.py
 python evaluate.py
 python failure_analysis.py
