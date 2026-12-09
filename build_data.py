@@ -40,6 +40,7 @@ MIN_RESTAURANT_KEYWORDS = 2
 MIN_DELIVERY_IN_SAMPLE = 150
 
 STRESS_ROWS = 5_000
+DEMO_ROWS = 150
 TO_LABEL_ROWS = 60
 TARGET_TO_LABEL_DELIVERY = 9  # 8 to 10 reviews mentioning delivery or takeout
 
@@ -539,6 +540,25 @@ def build_reviews_sample(clean_df: pd.DataFrame, v1_valid_reviews: set[str]) -> 
     return sample_df
 
 
+def build_demo_150(sample_df: pd.DataFrame) -> None:
+    """Create a 150-row demo subset (balanced 30 per star) from reviews_sample.csv
+    with its SIMULATED date and branch columns so the UI demo finishes in ~1 minute on CPU.
+    """
+    base_df = sample_df[["review", "rating", "date", "branch"]].copy()
+    per_star = DEMO_ROWS // 5
+    parts = [
+        base_df[base_df["rating"] == star].sample(
+            n=min(per_star, int((base_df["rating"] == star).sum())),
+            random_state=SEED + 700 + star,
+        )
+        for star in [1, 2, 3, 4, 5]
+    ]
+    demo_df = pd.concat(parts, ignore_index=True).sample(frac=1.0, random_state=SEED + 750).reset_index(drop=True)
+    out_path = DATA_DIR / "demo_150.csv"
+    demo_df.to_csv(out_path, index=False, encoding="utf-8")
+    print(f"      Saved {len(demo_df):,} rows to {out_path} (balanced demo file with SIMULATED date/branch)")
+
+
 def build_stress_5000(sample_df: pd.DataFrame) -> None:
     base_df = sample_df[["review", "rating", "date", "branch"]].copy()
     stress_df = base_df.sample(n=STRESS_ROWS, replace=True, random_state=SEED).reset_index(drop=True)
@@ -734,6 +754,7 @@ def main() -> None:
         sys.exit(2)
 
     sample_df = build_reviews_sample(clean_df, v1_valid_reviews)
+    build_demo_150(sample_df)
     build_stress_5000(sample_df)
     build_roman_urdu_placeholder()
     build_to_label(sample_df)

@@ -29,7 +29,7 @@ from pipeline import (
 )
 from pipeline.validate import ValidationError
 
-SAMPLE_CSV_PATH = Path("data/reviews_sample.csv")
+SAMPLE_CSV_PATH = Path("data/demo_150.csv")
 
 # Load both CPU models ONCE at startup (never per click)
 print("Preloading sentiment and theme models on CPU at startup...")
@@ -125,8 +125,9 @@ def run_analysis(
         )
     if is_sample:
         notice_lines.append(
-            "**Demo Sample Notice:** The `date` and `branch` columns in `data/reviews_sample.csv` are "
-            "**SIMULATED** for demonstration. Review texts come from Yelp's public dataset "
+            "**Demo Sample Notice:** `data/demo_150.csv` contains 150 restaurant reviews sampled from "
+            "`data/reviews_sample.csv` so the demo finishes quickly on free CPU. Its `date` and `branch` "
+            "columns are **SIMULATED** for demonstration; review texts come from Yelp's public dataset "
             "(used for non-commercial, educational purposes)."
         )
     for w in val.warnings:
@@ -175,7 +176,7 @@ def analyze_uploaded(file_obj: str | None, progress: gr.Progress = gr.Progress(t
 def analyze_sample(progress: gr.Progress = gr.Progress(track_tqdm=False)):
     if not SAMPLE_CSV_PATH.exists():
         raise gr.Error(
-            "Demo sample file data/reviews_sample.csv is missing. Run build_data.py first."
+            "Demo sample file data/demo_150.csv is missing. Run build_data.py first."
         )
     return run_analysis(str(SAMPLE_CSV_PATH), is_sample=True, progress=progress)
 
@@ -183,12 +184,12 @@ def analyze_sample(progress: gr.Progress = gr.Progress(track_tqdm=False)):
 def build_ui() -> gr.Blocks:
     with gr.Blocks(title="Feedback Radar — Restaurant Review Analyzer") as demo:
         gr.Markdown(
-            """
+            f"""
 # Feedback Radar
 Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **What to Fix First** action plan.
 
-1. **Upload** a CSV file containing a `review` (or `text` / `comment`) column — optional `date`, `rating`, and `branch` columns are detected automatically.
-2. **Click Analyze** (or click **Try the sample file** to test on 2,000 restaurant reviews with simulated dates and branches).
+1. **Upload** a CSV file containing a `review` (or `text` / `comment`) column — optional `date`, `rating`, and `branch` columns are detected automatically (files over {DEFAULT_MAX_ROWS:,} rows analyse a random sample of {DEFAULT_MAX_ROWS:,} for fast CPU turnaround).
+2. **Click Analyze** (or click **Try the sample file** to test on 150 restaurant reviews with simulated dates and branches in about a minute).
 3. **Review** the Fix-First table, charts, and customer quotes, then download the full per-review results CSV.
 
 > **Language Notice:** These models (`cardiffnlp/twitter-roberta-base-sentiment-latest` and `all-MiniLM-L6-v2`) are tuned for **English**. Accuracy on **Urdu** and **Roman Urdu** reviews is lower. Files that look mostly non-English will trigger an automatic warning.
@@ -204,7 +205,7 @@ Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **W
         with gr.Row():
             analyze_btn = gr.Button("Analyze", variant="primary")
             sample_btn = gr.Button(
-                f"Try the sample file (samples {DEFAULT_MAX_ROWS:,} of 2,000 reviews)",
+                "Try the sample file (150 reviews, ~1 min)",
                 variant="secondary",
             )
 
@@ -212,8 +213,13 @@ Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **W
         timing_out = gr.Markdown(value="")
         summary_out = gr.Markdown(label="Plain-English Summary")
 
+        gr.Markdown(
+            "**How the Fix-First table is ranked:** Themes are ordered by the **number of negative mentions** "
+            "(equivalent to `% negative × mentions`, ties broken by `% negative`). Any theme with **more than 50% negative** "
+            "mentions is flagged as **Serious** (or **Serious (low volume)** when based on few mentions)."
+        )
         fix_table_out = gr.Dataframe(
-            label="What to Fix First (Ranked by Negative Share × Volume)",
+            label="What to Fix First (Ranked by Number of Negative Mentions)",
             interactive=False,
             wrap=True,
         )

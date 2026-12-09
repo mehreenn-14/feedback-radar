@@ -27,7 +27,7 @@ BRANCH_COLUMN_ALIASES = ("branch", "location", "store", "outlet", "restaurant_br
 
 # Named constant: default row cap per UI/pipeline run for responsive free-CPU turnaround.
 # Pass max_rows=None to process the full file (used by compare.py and evaluate.py).
-DEFAULT_MAX_ROWS = 1000
+DEFAULT_MAX_ROWS = 500
 DEFAULT_SAMPLE_SEED = 42
 
 # Words used for lightweight heuristic language check (no extra model needed)
@@ -153,7 +153,7 @@ def load_and_validate_csv(
 ) -> ValidationResult:
     """Load and validate a restaurant reviews CSV file.
 
-    When `max_rows` is set (default DEFAULT_MAX_ROWS = 1,000) and the CSV has more
+    When `max_rows` is set (default DEFAULT_MAX_ROWS = 500) and the CSV has more
     valid reviews than `max_rows`, a reproducible random sample is selected and a clear
     message is attached to `warnings`. Pass `max_rows=None` for full-file processing
     (e.g., in compare.py and evaluate.py).

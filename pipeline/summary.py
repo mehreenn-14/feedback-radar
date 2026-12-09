@@ -19,6 +19,11 @@ THEME_DISPLAY_NAMES: dict[str, str] = {
     "wait time": "Wait Time",
 }
 
+# Named constants for flagging high-negative-rate themes (>50% negative)
+SERIOUS_NEG_PCT_THRESHOLD = 50.0
+LOW_VOLUME_MIN_MENTIONS = 10
+LOW_VOLUME_SHARE = 0.03
+
 
 @dataclass
 class SummaryResult:
@@ -48,6 +53,7 @@ def build_summary(results_df: pd.DataFrame, max_quotes: int = 3) -> SummaryResul
     neu_total = int((results_df["sentiment"] == "neutral").sum())
     neg_total = int((results_df["sentiment"] == "negative").sum())
 
+    low_volume_cutoff = max(LOW_VOLUME_MIN_MENTIONS, int(LOW_VOLUME_SHARE * total_reviews))
     rows = []
     theme_quotes: dict[str, list[str]] = {}
 
@@ -60,8 +66,14 @@ def build_summary(results_df: pd.DataFrame, max_quotes: int = 3) -> SummaryResul
         pos_cnt = int((sub["sentiment"] == "positive").sum())
 
         neg_share = (neg_cnt / mentions) if mentions > 0 else 0.0
-        # Fix-first priority score = negative_share * volume (= negative_count, ties broken by % negative)
+        pct_neg = round(neg_share * 100.0, 1)
+        # Fix-first priority score = negative_share * volume (= number of negative mentions)
         fix_score = neg_share * mentions
+
+        if mentions > 0 and pct_neg > SERIOUS_NEG_PCT_THRESHOLD:
+            severity = "Serious (low volume)" if mentions < low_volume_cutoff else "Serious"
+        else:
+            severity = ""
 
         # Pick 2-3 most negative quotes (highest neg_score among negative mentions)
         neg_sub = sub[sub["sentiment"] == "negative"].sort_values(by="neg_score", ascending=False)
@@ -73,10 +85,11 @@ def build_summary(results_df: pd.DataFrame, max_quotes: int = 3) -> SummaryResul
                 "theme_key": theme,
                 "Theme": THEME_DISPLAY_NAMES.get(theme, theme.title()),
                 "Mentions": mentions,
+                "% Negative": pct_neg,
                 "Negative": neg_cnt,
                 "Neutral": neu_cnt,
                 "Positive": pos_cnt,
-                "% Negative": round(neg_share * 100.0, 1),
+                "Severity": severity,
                 "Fix-First Score": round(fix_score, 1),
                 "Top Negative Example": quotes[0] if quotes else "No negative mentions",
             }
@@ -157,7 +170,7 @@ def build_summary(results_df: pd.DataFrame, max_quotes: int = 3) -> SummaryResul
     if len(quote_lines) == 1:
         quote_lines.append("\nNo negative customer quotes found for any theme.")
 
-    display_df = fix_df.drop(columns=["theme_key"])
+    display_df = fix_df.drop(columns=["theme_key", "Fix-First Score"])
     return SummaryResult(
         fix_first_df=display_df,
         plain_english_summary=plain_english_summary,

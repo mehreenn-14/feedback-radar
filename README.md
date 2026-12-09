@@ -21,17 +21,17 @@ Designed for a non-technical restaurant owner who wants fast, clear answers to t
 
 ## How the Pipeline Works
 
-1. **Input & Validation (`pipeline/validate.py`)** — Accepts a CSV with a review column (`review`, `text`, `comment`, etc.) and optional `date`, `rating`, and `branch` columns. Gracefully handles empty files, missing columns, blank rows, non-UTF-8 encodings, and warns when a file looks mostly non-English. Applies a default per-run row cap (`DEFAULT_MAX_ROWS = 1000`, sampling deterministically and displaying *"Analysed a random sample of 1,000 of N reviews"*) for fast free-CPU turnaround, while keeping full-file processing available via `max_rows=None` for `compare.py` and `evaluate.py`.
+1. **Input & Validation (`pipeline/validate.py`)** — Accepts a CSV with a review column (`review`, `text`, `comment`, etc.) and optional `date`, `rating`, and `branch` columns. Gracefully handles empty files, missing columns, blank rows, non-UTF-8 encodings, and warns when a file looks mostly non-English. Applies a default per-run row cap (`DEFAULT_MAX_ROWS = 500`, sampling deterministically and displaying *"Analysed a random sample of 500 of N reviews"*) for fast free-CPU turnaround, while keeping full-file processing available via `max_rows=None` for `compare.py` and `evaluate.py`.
 2. **Sentiment Classification (`pipeline/sentiment.py`)** — Pretrained transformer loaded **once at startup** (never per click), running batched length-sorted CPU inference with live progress and estimated time remaining (ETA). Long reviews are truncated to **256 tokens using head+tail truncation** (keeping the first 127 and last 127 content tokens + 2 special tokens) so both opening context and closing verdicts are preserved.
    - Primary 3-class model: `cardiffnlp/twitter-roberta-base-sentiment-latest` (`negative`, `neutral`, `positive`).
    - Comparison binary model (evaluated in `compare.py`): `distilbert-base-uncased-finetuned-sst-2-english`, with low-confidence predictions (`max_prob < 0.75`) mapped to `"neutral"` to handle the binary-to-3-class label mismatch explicitly.
 3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions: `food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, and `wait time`.
-4. **Non-Generative Summary (`pipeline/summary.py`)** — No generative LLM. Ranks themes by `negative share × volume` ("Fix first"), extracts the 2–3 most negative customer quotes per theme, generates a plain-English summary from deterministic templates, and renders interactive Plotly charts.
+4. **Non-Generative Summary (`pipeline/summary.py`)** — No generative LLM. Ranks themes by the **number of negative mentions** (equivalent to `negative share × volume`, ties broken by `% negative`), shows `% Negative` directly beside `Mentions`, flags themes with **over 50% negative mentions** as **`Serious`** (or **`Serious (low volume)`** when mentions fall below `max(10, 3% of reviews)`), extracts the 2–3 most negative customer quotes per theme, generates a plain-English summary from deterministic templates, and renders interactive Plotly charts.
 
-### Upfront Threshold Methodology & Calibrated Theme Descriptions
-- `DISTILBERT_NEUTRAL_THRESHOLD = 0.75` and `THEME_SIMILARITY_THRESHOLD = 0.35` were chosen **up front** and kept constant.
-- **The 60 hand-labeled reviews in `data/to_label.csv` were NOT used to tune either threshold or the theme descriptions.**
-- Theme descriptions were calibrated solely by inspecting random unlabeled matches on `data/reviews_sample.csv` (keeping `THEME_SIMILARITY_THRESHOLD = 0.35` fixed): removing generic food/meal words from `order accuracy` eliminated false positives on ordinary ordering (`477 -> 24` mentions, with negative share rising to `79.2%`), while sharpening `staff` around waiter/waitress/server service improved coverage (`175 -> 417` mentions).
+### Threshold & Theme Description Methodology (No Test-Set Leakage)
+- The theme similarity threshold (`THEME_SIMILARITY_THRESHOLD = 0.35`) and the DistilBERT neutral threshold (`DISTILBERT_NEUTRAL_THRESHOLD = 0.75`) were **fixed up front**.
+- The **theme descriptions were NOT fixed up front**: they were refined after inspecting **30 unlabeled reviews** from `data/reviews_sample.csv` (15 random `order accuracy` matches and 15 random `staff` matches) while keeping the `0.35` similarity threshold constant. Specifically, removing generic food/meal wording from `order accuracy` cut false positives on ordinary ordering (`477 -> 24` mentions, raising its negative share to `79.2%`), and focusing `staff` around waiter/waitress/server service improved coverage (`175 -> 417` mentions).
+- **None of the 60 hand-labeled reviews in `data/to_label.csv` were inspected or used** to choose the threshold or refine the theme descriptions.
 - Once hand-labeling is complete, `evaluate.py` reports a sensitivity table across 5 threshold values so the precision/recall trade-off is transparent.
 
 | Theme | Anchor Description (`pipeline/themes.py`, fixed threshold `0.35`) | Mentions on `reviews_sample.csv` (`N=2,000`) |
@@ -69,7 +69,7 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 - **Delivery / takeout coverage:** Defined a named `DELIVERY_KEYWORDS` constant (`deliver`, `delivery`, `takeout`, `take-out`, `take out`, `to go`, `driver`, `courier`, `doordash`, `grubhub`, `uber eats`, `order online`, `app`) with contextual matching to avoid false positives like `"want to go back"`.
   - `data/reviews_sample.csv` (`2,000` reviews, balanced `400` per star `1–5`, plus `20` long reviews `>=500` words for truncation testing) contains **233 delivery/takeout reviews** (`225` strong non-`"app"` matches, exceeding the `>=150` target).
   - `data/to_label.csv` (`60` reviews, star ratings hidden, empty `true_sentiment` and `true_themes`) includes **9 delivery/takeout reviews**, **16 three-star reviews** alongside mixed/sarcastic cases, and **0 non-restaurant reviews**.
-- **Simulated demo columns:** For `data/reviews_sample.csv` **ONLY**, `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) are **SIMULATED** for UI demonstration. Both this README and the app label them clearly as simulated.
+- **Simulated demo columns & quick demo file:** For `data/reviews_sample.csv` and `data/demo_150.csv` **ONLY**, `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) are **SIMULATED** for UI demonstration. `data/demo_150.csv` is a balanced 150-review subset (`30` per star) used by the app's **"Try the sample file"** button so the live demo finishes quickly on free CPU. Both this README and the app label them clearly as simulated.
 - **Scale & stretch-goal files:**
   - `data/stress_5000.csv`: `5,000` rows sampled/duplicated from `reviews_sample.csv` for scale testing.
   - `data/roman_urdu_placeholder.csv`: header-only (`review,true_sentiment`) for human-authored Roman Urdu / mixed-language evaluation.
@@ -92,9 +92,10 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 | Workload | Rows | Truncation | Total Time (Local CPU) | Sec / 100 Reviews | Breakdown |
 | :--- | ---: | :--- | ---: | ---: | :--- |
 | Startup model load (once) | — | — | 4.31s | — | Sentiment + MiniLM loaded once & cached |
+| `data/demo_150.csv` ("Try the sample file") | 150 | **256 head+tail** | **94.22s** (~1.6 min) | 62.81s | validate 0.08s · sentiment 77.97s · themes 15.60s · summary 0.56s |
+| Default UI cap (`DEFAULT_MAX_ROWS = 500`) | 500 | **256 head+tail** | ~187s (~3.1 min) | 37.44s | Sampled automatically from larger files; full-file mode via `max_rows=None` |
 | `data/reviews_sample.csv` (earlier baseline) | 2,000 | 512 head | 828.67s | 41.43s | validate 0.25s · sentiment 726.29s · themes 101.50s · summary 0.62s |
 | `data/reviews_sample.csv` (current) | 2,000 | **256 head+tail** | **748.73s** | **37.44s** | validate 0.24s · sentiment 639.47s · themes 108.97s · summary 0.05s |
-| Default UI capped run (`DEFAULT_MAX_ROWS = 1000`) | 1,000 | **256 head+tail** | ~374s (~6.2 min) | 37.44s | Sampled automatically from larger files; full-file mode via `max_rows=None` |
 | `data/stress_5000.csv` (full-file stress test) | 5,000 | 512 head | 2,197.71s | 43.95s | validate 0.71s · sentiment 1,866.84s · themes 329.20s · summary 0.97s |
 
 **256-token head+tail vs. 512-token agreement on `data/reviews_sample.csv` (`N=2,000`):**
@@ -109,7 +110,7 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 *Pending human hand-labeling of `data/to_label.csv` (60 reviews, star ratings hidden) and optional Roman Urdu reviews in `data/roman_urdu_placeholder.csv`.*
 
 - **Sentiment model comparison (`compare.py`):** Will compare `distilbert-base-uncased-finetuned-sst-2-english` (neutral threshold `0.75`) vs. `cardiffnlp/twitter-roberta-base-sentiment-latest` on the 60 hand-labeled reviews (accuracy, macro-F1, sec/100 reviews).
-- **Pipeline evaluation (`evaluate.py`):** Will report sentiment accuracy, per-class precision/recall/F1, confusion matrix, multi-label theme precision/recall, threshold sensitivity tables, and Roman Urdu accuracy delta.
+- **Pipeline evaluation (`evaluate.py`):** Will report sentiment accuracy, per-class precision/recall/F1, confusion matrix, multi-label theme precision/recall **with labeled support count for every theme** (marking any theme with `< 5` labeled examples as *"not reliably measured"*), threshold sensitivity tables, and Roman Urdu accuracy delta.
 - **Secondary sanity check (star ratings):** Will report agreement between pipeline sentiment and Yelp star ratings across the full 2,000-row sample. **Star ratings are NOT ground truth** (e.g., 3-star reviews are often mixed or mildly negative, and some 4-star reviews complain about wait time or price).
 - **Failure analysis (`failure_analysis.py`):** Will export misclassified reviews for human inspection and 5+ written failure-case explanations.
 
