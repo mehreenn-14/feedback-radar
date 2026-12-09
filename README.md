@@ -1,5 +1,7 @@
 # Feedback Radar
 
+**Live Demo (Hugging Face Static Space):** https://huggingface.co/spaces/mehreen14/feedback-radar
+
 **Feedback Radar** turns a CSV file of restaurant customer reviews into sentiment labels, recurring operational themes, interactive charts, and a plain-English **"What to Fix First"** priority list — running with **zero paid APIs, zero tokens or secrets, and free CPU / in-browser compute only**.
 
 Designed for a non-technical restaurant owner who wants clear answers to three questions:
@@ -13,7 +15,7 @@ Designed for a non-technical restaurant owner who wants clear answers to three q
 
 | Layer | Location | Role |
 | :--- | :--- | :--- |
-| **Deployed Static Space** | [`space/`](space/) (`index.html`, `app.js`, `worker.js`, `style.css`, `themes.json`, `demo_150.csv`, `README.md`) | Runs **100% locally in the visitor's browser** using `@huggingface/transformers@4.3.2` (quantized ONNX `q8` weights in a Web Worker), `papaparse@5.7.1`, and `chart.js@4.6.3`. No backend server, no build step, and no customer reviews ever leave the user's device. |
+| **Deployed Static Space** | [`space/`](space/) → [Live Space (`mehreen14/feedback-radar`)](https://huggingface.co/spaces/mehreen14/feedback-radar) | Runs **100% locally in the visitor's browser** using `@huggingface/transformers@4.3.2` (quantized ONNX `q8` weights in a Web Worker), `papaparse@5.7.1`, and `chart.js@4.6.3`. No backend server, no build step, and no customer reviews ever leave the user's device. |
 | **Python Reference & Evaluation Pipeline** | `app.py`, `pipeline/`, `build_data.py`, `compare.py`, `evaluate.py`, `failure_analysis.py`, `tests/` | Reproducible CPU reference implementation (PyTorch + Hugging Face `transformers` + `sentence-transformers` + Gradio) used for data preparation, two-model and two-method comparison, evaluation, failure export, and automated Python-vs-browser parity testing. |
 | **Single Source of Truth** | `space/themes.json` (loaded by `pipeline/config.py`, `space/app.js`, and `space/worker.js`) | Stores all shared model IDs, thresholds, theme descriptions, delivery keyword rules, wait-time masking words, language heuristics, accepted column aliases, and `default_max_rows = 500` so the Python reference and browser app cannot drift. |
 
