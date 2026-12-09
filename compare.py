@@ -35,6 +35,7 @@ from pipeline.sentiment import (
     predict_sentiment,
 )
 from pipeline.themes import (
+    DELIVERY_HYBRID_THRESHOLD,
     SENTENCE_SIMILARITY_THRESHOLD,
     THEME_NAMES,
     THEME_SIMILARITY_THRESHOLD,
@@ -268,18 +269,25 @@ def render_markdown(
             "## 2. Theme Method Comparison (`whole_review` vs. `sentence_level`)",
             "",
             f"Labeled theme rows evaluated: **{n_theme}** (cold uncached local CPU timings; "
+            f"`sentence_level` uses threshold `{SENTENCE_SIMILARITY_THRESHOLD:.2f}` for standard themes, "
+            f"hybrid keyword + `{DELIVERY_HYBRID_THRESHOLD:.2f}` for `delivery`, and wait-staff masking for `wait time`; "
             f"themes with support < {MIN_RELIABLE_SUPPORT} are marked *not reliably measured*).",
             "",
             "### Overall Theme Summary",
             "",
             "| Method | Threshold | Micro-P | Micro-R | Micro-F1 | Macro-F1 (support >= 5) | Sec / 100 Reviews (Local CPU) |",
-            "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
         ]
     )
     for m_name in ("whole_review", "sentence_level"):
         s = theme_overall[m_name]
+        th_label = (
+            f"{s['threshold']:.2f} (delivery hybrid {DELIVERY_HYBRID_THRESHOLD:.2f})"
+            if m_name == "sentence_level"
+            else f"{s['threshold']:.2f}"
+        )
         lines.append(
-            f"| `{m_name}` | {s['threshold']:.2f} | {s['micro_p']:.3f} | {s['micro_r']:.3f} | "
+            f"| `{m_name}` | {th_label} | {s['micro_p']:.3f} | {s['micro_r']:.3f} | "
             f"{s['micro_f1']:.3f} | {s['macro_f1_reliable']:.3f} | {s['sec_per_100']:.2f}s |"
         )
 

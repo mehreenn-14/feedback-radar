@@ -27,6 +27,8 @@ import numpy as np
 import pandas as pd
 from datasets import load_dataset
 
+from pipeline.themes import DELIVERY_KEYWORDS, is_delivery_review
+
 SEED = 42
 INITIAL_STREAM_LIMIT = 20_000
 MAX_STREAM_LIMIT = 60_000
@@ -41,6 +43,7 @@ MIN_DELIVERY_IN_SAMPLE = 150
 
 STRESS_ROWS = 5_000
 DEMO_ROWS = 150
+MIN_DELIVERY_IN_DEMO = 15
 TO_LABEL_ROWS = 60
 TARGET_TO_LABEL_DELIVERY = 9  # 8 to 10 reviews mentioning delivery or takeout
 
@@ -207,51 +210,9 @@ NON_RESTAURANT_KEYWORDS: tuple[str, ...] = (
     "cinema",
 )
 
-# Delivery / takeout coverage keywords (named constant)
-DELIVERY_KEYWORDS: tuple[str, ...] = (
-    "deliver",
-    "delivery",
-    "takeout",
-    "take-out",
-    "take out",
-    "to go",
-    "driver",
-    "courier",
-    "doordash",
-    "grubhub",
-    "uber eats",
-    "order online",
-    "app",
-)
-
-# Contextual delivery/takeout regex built from DELIVERY_KEYWORDS so common false
-# positives ("want to go back", "deliver to your table", "ordered an app [appetizer]")
-# are NOT miscounted as delivery/takeout reviews.
-_DELIVERY_EXACT_RE = re.compile(
-    r"\b(?:"
-    r"delivery|"
-    r"takeout|"
-    r"take-out|"
-    r"take\s+out\s+(?:order|orders|food|menu|place|dinner|lunch|pizza|chinese|thai|indian|box|bag|window|counter|service)|"
-    r"(?:for|get|got|getting|order(?:ed|ing)?|do|does|did|try|tried|love|great|good|bad)\s+take\s+out|"
-    r"doordash|"
-    r"grubhub|"
-    r"uber\s*eats|"
-    r"order(?:ed|ing)?\s+online|"
-    r"online\s+order(?:ing|s)?|"
-    r"courier|"
-    r"delivery\s+driver|"
-    r"to-go|"
-    r"(?:order(?:ed|ing)?|food|meal|dinner|lunch|pizza|wings|box|bag|container|menu|items?|got|get|grab(?:bed)?)\s+to\s+go|"
-    r"to\s+go\s+(?:order|orders|box|boxes|bag|bags|container|containers|menu|food|meal|counter|area)|"
-    r"(?:phone|mobile|ordering)\s+app|"
-    r"deliver(?:ed|s|ing)?\s+(?:to\s+(?:my|our|your|the)\s+(?:house|home|door|office|work|hotel|place)|in\s+\d+|fast|quick|quickly|late|cold|hot|within|on\s+time)"
-    r")\b",
-    re.IGNORECASE,
-)
-
 # Extra-strict delivery/takeout pattern for the 60-review human evaluation set so every
 # delivery evaluation item unambiguously discusses delivery or takeout.
+# (DELIVERY_KEYWORDS and is_delivery_review are shared from pipeline.themes.)
 _EVAL_DELIVERY_RE = re.compile(
     r"\b(?:"
     r"delivery|"
@@ -333,10 +294,6 @@ def is_strict_restaurant_review(text: str) -> bool:
     if has_non_restaurant_word(text):
         return False
     return count_restaurant_keywords(text) >= MIN_RESTAURANT_KEYWORDS
-
-
-def is_delivery_review(text: str) -> bool:
-    return bool(_DELIVERY_EXACT_RE.search(text))
 
 
 def is_strong_delivery_review(text: str) -> bool:
@@ -542,21 +499,38 @@ def build_reviews_sample(clean_df: pd.DataFrame, v1_valid_reviews: set[str]) -> 
 
 def build_demo_150(sample_df: pd.DataFrame) -> None:
     """Create a 150-row demo subset (balanced 30 per star) from reviews_sample.csv
-    with its SIMULATED date and branch columns so the UI demo finishes in ~1 minute on CPU.
+    containing at least MIN_DELIVERY_IN_DEMO (15) delivery/takeout reviews, with its
+    SIMULATED date and branch columns so the UI demo finishes quickly on CPU.
     """
     base_df = sample_df[["review", "rating", "date", "branch"]].copy()
-    per_star = DEMO_ROWS // 5
-    parts = [
-        base_df[base_df["rating"] == star].sample(
-            n=min(per_star, int((base_df["rating"] == star).sum())),
-            random_state=SEED + 700 + star,
-        )
-        for star in [1, 2, 3, 4, 5]
-    ]
+    base_df["_is_deliv"] = base_df["review"].apply(is_delivery_review)
+    per_star = DEMO_ROWS // 5  # 30 per star
+    target_deliv_per_star = 4  # 20 total (>= 15 required), balanced across 1-5 stars
+
+    parts: list[pd.DataFrame] = []
+    for star in [1, 2, 3, 4, 5]:
+        star_df = base_df[base_df["rating"] == star]
+        deliv_df = star_df[star_df["_is_deliv"]]
+        non_deliv_df = star_df[~star_df["_is_deliv"]]
+
+        take_deliv = min(target_deliv_per_star, len(deliv_df), per_star)
+        chosen_deliv = deliv_df.sample(n=take_deliv, random_state=SEED + 700 + star) if take_deliv > 0 else deliv_df.iloc[0:0]
+        need_other = per_star - len(chosen_deliv)
+        chosen_other = non_deliv_df.sample(n=min(need_other, len(non_deliv_df)), random_state=SEED + 720 + star)
+        parts.append(pd.concat([chosen_deliv, chosen_other], ignore_index=True))
+
     demo_df = pd.concat(parts, ignore_index=True).sample(frac=1.0, random_state=SEED + 750).reset_index(drop=True)
+    n_deliv = int(demo_df["_is_deliv"].sum())
+    assert n_deliv >= MIN_DELIVERY_IN_DEMO, f"Expected >= {MIN_DELIVERY_IN_DEMO} delivery reviews, got {n_deliv}"
+
+    out_df = demo_df[["review", "rating", "date", "branch"]].copy()
     out_path = DATA_DIR / "demo_150.csv"
-    demo_df.to_csv(out_path, index=False, encoding="utf-8")
-    print(f"      Saved {len(demo_df):,} rows to {out_path} (balanced demo file with SIMULATED date/branch)")
+    out_df.to_csv(out_path, index=False, encoding="utf-8")
+    print(
+        f"      Saved {len(out_df):,} rows to {out_path} "
+        f"(stars={out_df['rating'].value_counts().sort_index().to_dict()}, "
+        f"delivery/takeout={n_deliv}, SIMULATED date/branch)"
+    )
 
 
 def build_stress_5000(sample_df: pd.DataFrame) -> None:

@@ -25,26 +25,30 @@ Designed for a non-technical restaurant owner who wants fast, clear answers to t
 2. **Sentiment Classification (`pipeline/sentiment.py`)** — Pretrained transformer loaded **once at startup** (never per click), running batched length-sorted CPU inference with live progress and estimated time remaining (ETA). Long reviews are truncated to **256 tokens using head+tail truncation** (keeping the first 127 and last 127 content tokens + 2 special tokens) so both opening context and closing verdicts are preserved.
    - Primary 3-class model: `cardiffnlp/twitter-roberta-base-sentiment-latest` (`negative`, `neutral`, `positive`).
    - Comparison binary model (evaluated in `compare.py`): `distilbert-base-uncased-finetuned-sst-2-english`, with low-confidence predictions (`max_prob < 0.75`) mapped to `"neutral"` to handle the binary-to-3-class label mismatch explicitly.
-3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`). Two methods are implemented and controlled by the `METHOD` constant (default: `"sentence_level"`, with the final choice to be decided on the hand-labeled set via `compare.py`):
+3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`). Two methods are implemented and controlled by the `METHOD` constant (default: `"sentence_level"`, with both kept available for `compare.py` so the final choice is based on the hand-labeled set):
    - **`whole_review`** (threshold `0.35`): embeds each full review into one vector and compares it to each theme description.
-   - **`sentence_level`** (default, threshold `0.45`): splits each review into sentences with a lightweight rule-based regex splitter (no heavy model), embeds unique sentences in batches (with an in-memory cache), and assigns a theme if **any** sentence has cosine similarity `>= 0.45` to that theme's description.
+   - **`sentence_level`** (default): splits each review into sentences with a lightweight rule-based regex splitter (no heavy model), embeds unique sentences in batches (with an in-memory cache), and assigns a theme if **any** sentence matches:
+     - **Standard themes (`food quality`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`):** cosine similarity `>= 0.45` (`SENTENCE_SIMILARITY_THRESHOLD`).
+     - **Delivery & Takeout (hybrid rule):** sentence must match `DELIVERY_KEYWORDS` via the contextual delivery/takeout matcher (shared with `build_data.py`) **and** have cosine similarity `>= 0.15` (`DELIVERY_HYBRID_THRESHOLD`).
+     - **Wait Time masking:** before scoring against the `wait time` theme embedding, the terms `"wait staff"`, `"waiter"`, `"waitress"`, `"waiters"`, and `"waitresses"` are masked to `"staff"` so staff titles containing `"wait"` do not trigger `wait time` (all other 6 themes still score the unmasked sentence).
 4. **Non-Generative Summary (`pipeline/summary.py`)** — No generative LLM. Ranks themes by the **number of negative mentions** (equivalent to `negative share × volume`, ties broken by `% negative`), shows `% Negative` directly beside `Mentions`, flags themes with **at least 5 mentions and over 50% negative** as **`Serious`** (or **`Serious (low volume)`** when mentions fall below `max(10, 3% of reviews)`), marks themes with **fewer than 5 mentions** as **`Too few to judge`**, extracts the 2–3 most negative customer quotes per theme, generates a plain-English summary from deterministic templates, and renders interactive Plotly charts.
 
-### Threshold & Theme Description Methodology (No Test-Set Leakage)
-- Both similarity thresholds were **fixed up front** without using `data/to_label.csv`:
-  - `THEME_SIMILARITY_THRESHOLD = 0.35` (`whole_review`) and `DISTILBERT_NEUTRAL_THRESHOLD = 0.75` (binary DistilBERT neutral mapping).
-  - `SENTENCE_SIMILARITY_THRESHOLD = 0.45` (`sentence_level`), chosen up front from unlabeled `data/reviews_sample.csv` because taking the max over ~9.5 sentences per review raises baseline similarity compared with a single whole-review vector (`0.40` over-triggered broad themes; `0.50` reduced `delivery` to 14 and `order accuracy` to 16 mentions; `0.45` balanced precision and coverage across all 7 themes).
+### Threshold, Hybrid Rule & Theme Description Methodology (No Test-Set Leakage)
+- All thresholds, the hybrid delivery rule, and the wait-time masking were chosen strictly from **unlabeled data** (`data/reviews_sample.csv`) — **none of the 60 hand-labeled reviews in `data/to_label.csv` were inspected or used**:
+  - `THEME_SIMILARITY_THRESHOLD = 0.35` (`whole_review`) and `DISTILBERT_NEUTRAL_THRESHOLD = 0.75` (binary DistilBERT neutral mapping) were fixed up front.
+  - `SENTENCE_SIMILARITY_THRESHOLD = 0.45` (`sentence_level`) was chosen up front from unlabeled `reviews_sample.csv` because taking the max over ~9.5 sentences per review raises baseline similarity relative to a single whole-review vector (`0.40` over-triggered broad themes; `0.50` reduced rare themes too sharply).
+  - **Hybrid delivery rule (`DELIVERY_HYBRID_THRESHOLD = 0.15`):** chosen from unlabeled `reviews_sample.csv`, where pure sentence similarity at `0.45` missed most delivery/takeout reviews (`54` vs. `233` keyword-matched reviews) while letting in non-delivery sentences. Combining the contextual `DELIVERY_KEYWORDS` matcher with `>= 0.15` retains `217` of `233` keyword-matched reviews while filtering out the `16` lowest-similarity incidental mentions (such as `"to-go cup"` or `"to-go box"`).
+  - **Wait-time masking:** chosen after observing unlabeled `"wait staff"` / `"waitress"` sentences triggering `wait time`; replacing those 5 terms with `"staff"` before wait-time scoring reduced unlabeled wait-time matches from `274 -> 243` while preserving genuine wait complaints.
 - The **theme descriptions were NOT fixed up front**: they were refined after inspecting **30 unlabeled reviews** from `data/reviews_sample.csv` (15 random `order accuracy` matches and 15 random `staff` matches) while keeping the `0.35` threshold constant.
-- **None of the 60 hand-labeled reviews in `data/to_label.csv` were inspected or used** to choose thresholds or refine descriptions.
 - The **final choice between `whole_review` and `sentence_level`** (and between the two sentiment models) will be made on the 60 hand-labeled reviews via `compare.py`, and `evaluate.py` will also report a sensitivity table across 5 threshold values.
 
-| Theme | Anchor Description (`pipeline/themes.py`) | `whole_review` (`>=0.35`) on `reviews_sample.csv` | `sentence_level` (`>=0.45`) on `reviews_sample.csv` |
+| Theme | Anchor Description (`pipeline/themes.py`) | `whole_review` (`>=0.35`) on `reviews_sample.csv` | `sentence_level` (`>=0.45`, deliv hybrid `>=0.15`, wait masked) |
 | :--- | :--- | ---: | ---: |
 | `food quality` | *"The restaurant food quality, taste, flavor, freshness, portion size, delicious or bland and overcooked dishes."* | 1,417 (70.9%) | 530 (26.5%) |
 | `price` | *"Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable food, and value for money."* | 633 (31.6%) | 219 (10.9%) |
 | `staff` | *"Waiter, waitress, server, and restaurant service quality: friendly, polite, attentive, or rude and unhelpful staff."* | 417 (20.8%) | 366 (18.3%) |
-| `wait time` | *"Restaurant wait time, slow service, waiting forever for a table or food, long line, or quick prompt seating."* | 374 (18.7%) | 274 (13.7%) |
-| `delivery` | *"Restaurant food delivery, takeout, to-go order, carryout, delivery driver, packaging, and online ordering."* | 187 (9.3%) | 54 (2.7%) |
+| `wait time` | *"Restaurant wait time, slow service, waiting forever for a table or food, long line, or quick prompt seating."* | 374 (18.7%) | 243 (12.2%) |
+| `delivery` | *"Restaurant food delivery, takeout, to-go order, carryout, delivery driver, packaging, and online ordering."* | 187 (9.3%) | 217 (10.8%) |
 | `cleanliness` | *"Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary conditions, bugs, or clean dining room."* | 65 (3.2%) | 59 (2.9%) |
 | `order accuracy` | *"Wrong item brought out, missing items, forgot part of the order, mixed up orders, incorrect substitution, or order mistake."* | 24 (1.2%) | 28 (1.4%) |
 
@@ -73,7 +77,7 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 - **Delivery / takeout coverage:** Defined a named `DELIVERY_KEYWORDS` constant (`deliver`, `delivery`, `takeout`, `take-out`, `take out`, `to go`, `driver`, `courier`, `doordash`, `grubhub`, `uber eats`, `order online`, `app`) with contextual matching to avoid false positives like `"want to go back"`.
   - `data/reviews_sample.csv` (`2,000` reviews, balanced `400` per star `1–5`, plus `20` long reviews `>=500` words for truncation testing) contains **233 delivery/takeout reviews** (`225` strong non-`"app"` matches, exceeding the `>=150` target).
   - `data/to_label.csv` (`60` reviews, star ratings hidden, empty `true_sentiment` and `true_themes`) includes **9 delivery/takeout reviews**, **16 three-star reviews** alongside mixed/sarcastic cases, and **0 non-restaurant reviews**.
-- **Simulated demo columns & quick demo file:** For `data/reviews_sample.csv` and `data/demo_150.csv` **ONLY**, `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) are **SIMULATED** for UI demonstration. `data/demo_150.csv` is a balanced 150-review subset (`30` per star) used by the app's **"Try the sample file"** button so the live demo finishes quickly on free CPU. Both this README and the app label them clearly as simulated.
+- **Simulated demo columns & quick demo file:** For `data/reviews_sample.csv` and `data/demo_150.csv` **ONLY**, `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) are **SIMULATED** for UI demonstration. `data/demo_150.csv` is a balanced 150-review subset (`30` per star, including `20` delivery/takeout reviews) used by the app's **"Try the sample file"** button so the live demo finishes in about a minute on free CPU. Both this README and the app label them clearly as simulated.
 - **Scale & stretch-goal files:**
   - `data/stress_5000.csv`: `5,000` rows sampled/duplicated from `reviews_sample.csv` for scale testing.
   - `data/roman_urdu_placeholder.csv`: header-only (`review,true_sentiment`) for human-authored Roman Urdu / mixed-language evaluation.
@@ -96,16 +100,15 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 | Workload | Rows | Truncation | Total Time (Local CPU) | Sec / 100 Reviews | Breakdown |
 | :--- | ---: | :--- | ---: | ---: | :--- |
 | Startup model load (once) | — | — | 4.31s | — | Sentiment + MiniLM loaded once & cached |
-| `data/demo_150.csv` ("Try the sample file") | 150 | **256 head+tail** | **94.22s** (~1.6 min) | 62.81s | validate 0.08s · sentiment 77.97s · themes 15.60s · summary 0.56s |
+| `data/demo_150.csv` ("Try the sample file", `sentence_level`) | 150 | **256 head+tail** | **63.57s** (~1.1 min) | 42.38s | validate 0.03s · sentiment 50.47s · themes 12.80s · summary 0.28s |
 | Default UI cap (`DEFAULT_MAX_ROWS = 500`) | 500 | **256 head+tail** | ~187s (~3.1 min) | 37.44s | Sampled automatically from larger files; full-file mode via `max_rows=None` |
 | `data/reviews_sample.csv` (earlier baseline) | 2,000 | 512 head | 828.67s | 41.43s | validate 0.25s · sentiment 726.29s · themes 101.50s · summary 0.62s |
 | `data/reviews_sample.csv` (current) | 2,000 | **256 head+tail** | **748.73s** | **37.44s** | validate 0.24s · sentiment 639.47s · themes 108.97s · summary 0.05s |
 | `data/stress_5000.csv` (full-file stress test) | 5,000 | 512 head | 2,197.71s | 43.95s | validate 0.71s · sentiment 1,866.84s · themes 329.20s · summary 0.97s |
 
-**Theme-stage comparison on `data/demo_150.csv` (`150` reviews, `1,479` sentences, local CPU):**
-- `whole_review` (`>= 0.35`): **10.33s** (`6.89s / 100 reviews`)
-- `sentence_level` (`>= 0.45`, cold uncached): **13.34s** (`8.89s / 100 reviews`, **1.29×** `whole_review` — well under 2×)
-- `sentence_level` (`>= 0.45`, warm cached): **0.06s**
+**Theme-stage comparison on rebuilt `data/demo_150.csv` (`150` reviews, `1,382` sentences, `20` delivery/takeout reviews, local CPU):**
+- `whole_review` (`>= 0.35`): **9.28s** (`6.19s / 100 reviews`)
+- `sentence_level` (`>= 0.45` std, hybrid delivery `>= 0.15`, wait-time masked, cold uncached): **11.73s** (`7.82s / 100 reviews`, **1.26×** `whole_review`)
 
 **256-token head+tail vs. 512-token agreement on `data/reviews_sample.csv` (`N=2,000`):**
 - `369 / 2,000` reviews (`18.4%`) exceeded 254 content tokens and were truncated.
