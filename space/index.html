@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Feedback Radar — Restaurant Review Analyzer</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍽️</text></svg>" />
+  <link rel="stylesheet" href="./style.css" />
+  <!-- Pinned exact library versions from jsDelivr CDN (no build step required) -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.7.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-badge">🍽️ Feedback Radar</div>
+      <h1>Find out what customers love — and what to fix first</h1>
+      <ol class="instructions">
+        <li><strong>Upload a CSV file</strong> of customer reviews (include a <code>review</code>, <code>text</code>, or <code>comment</code> column; optional <code>date</code>, <code>rating</code>, and <code>branch</code> columns are detected automatically).</li>
+        <li><strong>Click Analyze</strong> — or click <strong>Try the sample file</strong> to run on 150 restaurant reviews right away.</li>
+        <li><strong>Read your Fix-First plan</strong>, inspect customer quotes and charts, and download <code>feedback_radar_results.csv</code>.</li>
+      </ol>
+
+      <div class="notice-strip" role="note" aria-label="Important notices">
+        <div class="notice-pill">
+          <strong>Private by design:</strong> Everything runs locally in your browser — no review is ever uploaded to a server.
+        </div>
+        <div class="notice-pill">
+          <strong>English-tuned:</strong> Accuracy on Urdu and Roman Urdu reviews is lower; non-English files show a warning automatically.
+        </div>
+        <div class="notice-pill">
+          <strong>One-time setup:</strong> Your first run downloads ~88 MB of AI models once and caches them in your browser for faster future visits.
+        </div>
+      </div>
+    </header>
+
+    <section class="upload-card" aria-label="Upload and run analysis">
+      <label class="dropzone" id="dropzone" for="csv-input">
+        <input type="file" id="csv-input" accept=".csv,text/csv" />
+        <div class="dropzone-icon" aria-hidden="true">📄</div>
+        <div class="dropzone-title" id="dropzone-title">Drop your CSV file here, or click to choose a file</div>
+        <div class="dropzone-sub" id="dropzone-sub">Files over 500 reviews automatically analyse a random sample of 500 for fast browser turnaround.</div>
+      </label>
+
+      <div class="actions">
+        <button id="analyze-btn" class="btn btn-primary" type="button">Analyze uploaded CSV</button>
+        <button id="sample-btn" class="btn btn-secondary" type="button">Try the sample file (150 reviews)</button>
+      </div>
+
+      <!-- Single unified progress indicator (model download OR batch analysis with ETA) -->
+      <div id="progress-panel" class="progress-panel hidden" role="status" aria-live="polite">
+        <div class="progress-header">
+          <span id="progress-title" class="progress-title">Starting…</span>
+          <span id="progress-pct" class="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
+        </div>
+        <div id="progress-sub" class="progress-sub"></div>
+      </div>
+
+      <!-- Error banner (clears any previous results when shown) -->
+      <div id="error-banner" class="error-banner hidden" role="alert"></div>
+    </section>
+
+    <!-- Hidden until the first successful run completes -->
+    <main id="results-section" class="results-section hidden">
+      <div id="run-notices" class="run-notices hidden"></div>
+      <div id="runtime-bar" class="runtime-bar"></div>
+
+      <section class="card summary-card">
+        <h2>Plain-English Summary</h2>
+        <p id="summary-paragraph" class="summary-paragraph"></p>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>What to Fix First</h2>
+          <button id="download-btn" class="btn btn-outline" type="button">Download results CSV</button>
+        </div>
+        <p class="table-help">
+          Themes are ranked by the <strong>number of negative mentions</strong> (ties broken by <code>% Negative</code>).
+          Themes with at least <strong>5 mentions</strong> and <strong>more than 50% negative</strong> are flagged
+          <span class="badge badge-serious">Serious</span> (or <span class="badge badge-lowvol">Serious (low volume)</span>);
+          themes with fewer than 5 mentions are marked <span class="badge badge-too-few">Too few to judge</span>.
+        </p>
+        <div class="table-wrap">
+          <table class="fix-table" id="fix-table">
+            <thead>
+              <tr>
+                <th class="num">Priority</th>
+                <th>Theme</th>
+                <th class="num">Mentions</th>
+                <th class="num">% Negative</th>
+                <th class="num">Negative</th>
+                <th class="num">Neutral</th>
+                <th class="num">Positive</th>
+                <th>Severity</th>
+                <th>Top Negative Trigger Quote</th>
+              </tr>
+            </thead>
+            <tbody id="fix-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="charts-grid" id="charts-grid">
+        <div class="card chart-card">
+          <h2>Sentiment by Theme</h2>
+          <p class="chart-sub">Ordered from highest to lowest Fix-First priority.</p>
+          <div class="chart-canvas-wrap">
+            <canvas id="theme-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="card chart-card hidden" id="trend-card">
+          <h2 id="trend-title">Monthly Sentiment Trend</h2>
+          <p class="chart-sub" id="trend-sub">Share of positive and negative reviews per month.</p>
+          <div class="chart-canvas-wrap">
+            <canvas id="trend-chart"></canvas>
+          </div>
+        </div>
+      </section>
+      <p id="no-date-note" class="muted-note hidden">No valid <code>date</code> column was found in this CSV, so the monthly trend chart is hidden.</p>
+
+      <section class="card">
+        <h2>Most Negative Customer Quotes by Theme</h2>
+        <p class="table-help">Showing the exact sentence that triggered each theme, ordered by Fix-First priority.</p>
+        <div id="quotes-list" class="quotes-list"></div>
+      </section>
+    </main>
+
+    <details class="about-details">
+      <summary>About this tool (models, licenses, thresholds &amp; limitations)</summary>
+      <div class="about-body">
+        <p>
+          <strong>Feedback Radar</strong> runs 100% locally inside your browser using
+          <a href="https://huggingface.co/docs/transformers.js" target="_blank" rel="noopener">Transformers.js</a>
+          (<code>@huggingface/transformers@4.3.2</code>) in a background Web Worker. No customer reviews leave your device.
+        </p>
+        <h3>Models &amp; Licenses (Quantized ONNX)</h3>
+        <ul>
+          <li>
+            <strong>Sentiment:</strong>
+            <a href="https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english" target="_blank" rel="noopener"><code>Xenova/distilbert-base-uncased-finetuned-sst-2-english</code></a>
+            (quantized <code>q8</code> ONNX, ~65.1 MB; ONNX conversion of <code>distilbert-base-uncased-finetuned-sst-2-english</code>, <strong>Apache 2.0</strong>).
+            Low-confidence predictions (<code>max_prob &lt; 0.75</code>) are mapped to <em>neutral</em>. Long reviews are truncated to 256 tokens keeping both start and end (127 + 127 content tokens).
+          </li>
+          <li>
+            <strong>Themes:</strong>
+            <a href="https://huggingface.co/Xenova/all-MiniLM-L6-v2" target="_blank" rel="noopener"><code>Xenova/all-MiniLM-L6-v2</code></a>
+            (quantized <code>q8</code> ONNX, ~22.6 MB; ONNX conversion of <code>sentence-transformers/all-MiniLM-L6-v2</code>, <strong>Apache 2.0</strong>).
+            Uses sentence-level cosine similarity (<code>&gt;= 0.45</code>), a hybrid keyword + embedding rule for Delivery &amp; Takeout (<code>&gt;= 0.15</code>), and masks staff titles (<code>wait staff</code>, <code>waiter</code>, <code>waitress</code>) before scoring Wait Time.
+          </li>
+          <li>
+            <strong>Demo dataset:</strong> Sample review texts are drawn from
+            <a href="https://huggingface.co/datasets/Yelp/yelp_review_full" target="_blank" rel="noopener"><code>Yelp/yelp_review_full</code></a>
+            under the <a href="https://s3-media3.fl.yelpcdn.com/assets/srv0/engineering_pages/bea5c1e92bf3/assets/vendor/yelp-dataset-agreement.pdf" target="_blank" rel="noopener">Yelp Dataset Agreement</a>
+            (non-commercial, educational use only). The <code>date</code> and <code>branch</code> columns in <code>demo_150.csv</code> are <strong>SIMULATED</strong>.
+          </li>
+        </ul>
+        <h3>Known Limitations &amp; Responsible Use</h3>
+        <ul>
+          <li><strong>Language:</strong> Both models are English-only; accuracy on Urdu, Roman Urdu, and mixed-language reviews is lower.</li>
+          <li><strong>Sarcasm &amp; mixed reviews:</strong> Sarcastic praise and strongly mixed reviews can be misclassified, and DistilBERT's binary training under-predicts neutral reviews at the upfront 0.75 cutoff.</li>
+          <li><strong>No generative LLM:</strong> Summaries are built purely from deterministic counts and templates, never hallucinated text.</li>
+          <li><strong>Human review required:</strong> Never use automated review scores as the sole basis for disciplining or firing staff — always inspect the actual customer quotes.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -23,23 +23,21 @@ from typing import Callable
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+from .config import load_shared_config
 from .sentiment import format_eta
 
-THEME_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+_CFG = load_shared_config()
 
-# Active theme-tagging method used by app.py ("sentence_level" or "whole_review")
-METHOD = "sentence_level"
+THEME_MODEL_NAME = str(_CFG["models"]["embeddings_python"])
+
+# Active theme-tagging method loaded from space/themes.json ("sentence_level" or "whole_review")
+METHOD = str(_CFG["thresholds"]["theme_method"])
 VALID_METHODS = ("whole_review", "sentence_level")
 
-# Upfront / unlabeled-data thresholds (NEVER tuned on data/to_label.csv):
-# - THEME_SIMILARITY_THRESHOLD = 0.35 for whole_review.
-# - SENTENCE_SIMILARITY_THRESHOLD = 0.45 for sentence_level standard themes.
-# - DELIVERY_HYBRID_THRESHOLD = 0.15 for sentence_level hybrid delivery (chosen from
-#   unlabeled reviews_sample.csv: retains 217 of 233 contextual-keyword delivery reviews
-#   while filtering out the 16 lowest-similarity incidental mentions like "to-go cup").
-THEME_SIMILARITY_THRESHOLD = 0.35
-SENTENCE_SIMILARITY_THRESHOLD = 0.45
-DELIVERY_HYBRID_THRESHOLD = 0.15
+# Upfront / unlabeled-data thresholds loaded from space/themes.json (NEVER tuned on data/to_label.csv)
+THEME_SIMILARITY_THRESHOLD = float(_CFG["thresholds"]["whole_review_threshold"])
+SENTENCE_SIMILARITY_THRESHOLD = float(_CFG["thresholds"]["sentence_level_threshold"])
+DELIVERY_HYBRID_THRESHOLD = float(_CFG["thresholds"]["delivery_hybrid_threshold"])
 
 DEFAULT_BATCH_SIZE = 64
 SENTENCE_BATCH_SIZE = 128
@@ -48,90 +46,21 @@ MAX_SENTENCE_CACHE_SIZE = 50_000
 _SENT_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
 _ALPHA_RE = re.compile(r"[A-Za-z]")
 
-# Shared delivery / takeout keywords & contextual matcher (reused by build_data.py)
-DELIVERY_KEYWORDS: tuple[str, ...] = (
-    "deliver",
-    "delivery",
-    "takeout",
-    "take-out",
-    "take out",
-    "to go",
-    "driver",
-    "courier",
-    "doordash",
-    "grubhub",
-    "uber eats",
-    "order online",
-    "app",
-)
+# Shared delivery / takeout keywords & contextual matcher (loaded from space/themes.json)
+DELIVERY_KEYWORDS: tuple[str, ...] = tuple(_CFG["delivery_rules"]["keywords"])
+_DELIVERY_EXACT_RE = re.compile(_CFG["delivery_rules"]["contextual_regex"], re.IGNORECASE)
 
-_DELIVERY_EXACT_RE = re.compile(
-    r"\b(?:"
-    r"delivery|"
-    r"takeout|"
-    r"take-out|"
-    r"take\s+out\s+(?:order|orders|food|menu|place|dinner|lunch|pizza|chinese|thai|indian|box|bag|window|counter|service)|"
-    r"(?:for|get|got|getting|order(?:ed|ing)?|do|does|did|try|tried|love|great|good|bad)\s+take\s+out|"
-    r"doordash|"
-    r"grubhub|"
-    r"uber\s*eats|"
-    r"order(?:ed|ing)?\s+online|"
-    r"online\s+order(?:ing|s)?|"
-    r"courier|"
-    r"delivery\s+driver|"
-    r"to-go|"
-    r"(?:order(?:ed|ing)?|food|meal|dinner|lunch|pizza|wings|box|bag|container|menu|items?|got|get|grab(?:bed)?)\s+to\s+go|"
-    r"to\s+go\s+(?:order|orders|box|boxes|bag|bags|container|containers|menu|food|meal|counter|area)|"
-    r"(?:phone|mobile|ordering)\s+app|"
-    r"deliver(?:ed|s|ing)?\s+(?:to\s+(?:my|our|your|the)\s+(?:house|home|door|office|work|hotel|place)|in\s+\d+|fast|quick|quickly|late|cold|hot|within|on\s+time)"
-    r")\b",
-    re.IGNORECASE,
-)
-
-# Wait-time masking words: prevent staff titles containing "wait" from triggering Wait Time
-WAIT_TIME_MASK_WORDS: tuple[str, ...] = (
-    "wait staff",
-    "waiter",
-    "waitress",
-    "waiters",
-    "waitresses",
-)
+# Wait-time masking words loaded from space/themes.json
+WAIT_TIME_MASK_WORDS: tuple[str, ...] = tuple(_CFG["wait_time_mask"]["words"])
+_WAIT_TIME_MASK_REPLACEMENT: str = str(_CFG["wait_time_mask"]["replacement"])
 _WAIT_TIME_MASK_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(w) for w in sorted(WAIT_TIME_MASK_WORDS, key=len, reverse=True)) + r")\b",
     re.IGNORECASE,
 )
 
-# Calibrated theme anchor descriptions (refined after inspecting 30 unlabeled reviews from
-# reviews_sample.csv; never inspected to_label.csv)
+# Calibrated theme anchor descriptions loaded from space/themes.json
 THEME_DEFINITIONS: dict[str, str] = {
-    "food quality": (
-        "The restaurant food quality, taste, flavor, freshness, portion size, "
-        "delicious or bland and overcooked dishes."
-    ),
-    "delivery": (
-        "Restaurant food delivery, takeout, to-go order, carryout, delivery driver, "
-        "packaging, and online ordering."
-    ),
-    "price": (
-        "Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable "
-        "food, and value for money."
-    ),
-    "staff": (
-        "Waiter, waitress, server, and restaurant service quality: friendly, polite, "
-        "attentive, or rude and unhelpful staff."
-    ),
-    "cleanliness": (
-        "Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary "
-        "conditions, bugs, or clean dining room."
-    ),
-    "order accuracy": (
-        "Wrong item brought out, missing items, forgot part of the order, mixed up "
-        "orders, incorrect substitution, or order mistake."
-    ),
-    "wait time": (
-        "Restaurant wait time, slow service, waiting forever for a table or food, "
-        "long line, or quick prompt seating."
-    ),
+    entry["key"]: entry["description"] for entry in _CFG["themes"]
 }
 
 THEME_NAMES: list[str] = list(THEME_DEFINITIONS.keys())
@@ -148,8 +77,8 @@ def is_delivery_review(text: str) -> bool:
 
 
 def mask_wait_staff_words(text: str) -> str:
-    """Replace wait staff/waiter/waitress terms with 'staff' for wait-time scoring only."""
-    return re.sub(r"\s+", " ", _WAIT_TIME_MASK_RE.sub("staff", str(text))).strip()
+    """Replace wait staff/waiter/waitress terms with configured replacement for wait-time scoring only."""
+    return re.sub(r"\s+", " ", _WAIT_TIME_MASK_RE.sub(_WAIT_TIME_MASK_REPLACEMENT, str(text))).strip()
 
 
 def split_sentences(text: str) -> list[str]:

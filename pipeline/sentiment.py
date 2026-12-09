@@ -9,18 +9,22 @@ import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from .config import load_shared_config
+
+_CFG = load_shared_config()
+
 ROBERTA_MODEL = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 DISTILBERT_MODEL = "distilbert-base-uncased-finetuned-sst-2-english"
-DEFAULT_SENTIMENT_MODEL = ROBERTA_MODEL
+DEFAULT_SENTIMENT_MODEL = str(_CFG["models"]["sentiment_python"])
 
-# Upfront documented threshold (NOT tuned on the 60 hand-labeled reviews):
+# Upfront documented threshold loaded from space/themes.json (NOT tuned on evaluation labels):
 # For binary DistilBERT SST-2, predictions with max softmax probability below this
 # threshold are mapped to "neutral" to align with the 3-class evaluation schema.
-DISTILBERT_NEUTRAL_THRESHOLD = 0.75
+DISTILBERT_NEUTRAL_THRESHOLD = float(_CFG["thresholds"]["distilbert_neutral_threshold"])
 
 # Truncate long reviews to 256 tokens using head+tail (127 start + 127 end + 2 special
 # tokens) so both the opening context and closing verdict are preserved on CPU.
-MAX_TOKEN_LENGTH = 256
+MAX_TOKEN_LENGTH = int(_CFG["limits"]["max_token_length"])
 DEFAULT_BATCH_SIZE = 8
 
 # Module-level cache so models are loaded ONCE per process, never per click

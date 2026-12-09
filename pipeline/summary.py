@@ -7,23 +7,20 @@ from dataclasses import dataclass
 import pandas as pd
 import plotly.graph_objects as go
 
+from .config import load_shared_config
 from .themes import THEME_NAMES
 
+_CFG = load_shared_config()
+
 THEME_DISPLAY_NAMES: dict[str, str] = {
-    "food quality": "Food Quality",
-    "delivery": "Delivery & Takeout",
-    "price": "Price & Value",
-    "staff": "Staff & Service",
-    "cleanliness": "Cleanliness",
-    "order accuracy": "Order Accuracy",
-    "wait time": "Wait Time",
+    entry["key"]: entry["display"] for entry in _CFG["themes"]
 }
 
-# Named constants for flagging high-negative-rate themes (>50% negative)
-SERIOUS_NEG_PCT_THRESHOLD = 50.0
-MIN_MENTIONS_TO_JUDGE = 5
-LOW_VOLUME_MIN_MENTIONS = 10
-LOW_VOLUME_SHARE = 0.03
+# Named constants loaded from space/themes.json for flagging high-negative-rate themes (>50% negative)
+SERIOUS_NEG_PCT_THRESHOLD = float(_CFG["severity"]["serious_neg_pct_threshold"])
+MIN_MENTIONS_TO_JUDGE = int(_CFG["severity"]["min_mentions_to_judge"])
+LOW_VOLUME_MIN_MENTIONS = int(_CFG["severity"]["low_volume_min_mentions"])
+LOW_VOLUME_SHARE = float(_CFG["severity"]["low_volume_share"])
 
 
 @dataclass

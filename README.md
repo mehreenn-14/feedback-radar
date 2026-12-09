@@ -144,7 +144,15 @@ The evaluation labels for the 60 reviews in `data/to_label.csv` (tracked in `dat
 
 ## Repository Files & How to Run
 
-### Core App & Pipeline
+### Deployed Browser Static Space (`space/`)
+Because free Hugging Face accounts now deploy **Static Spaces**, the browser-ready deployment lives in `space/` (zero build step, runs 100% locally in the visitor's browser via `@huggingface/transformers@4.3.2` in a Web Worker):
+- `space/index.html`, `space/app.js`, `space/worker.js`, `space/style.css` — Client-side UI + Web Worker running quantized ONNX models (`Xenova/distilbert-base-uncased-finetuned-sst-2-english` `q8` ~65.1 MB + `Xenova/all-MiniLM-L6-v2` `q8` ~22.6 MB; both Apache 2.0), pinned `papaparse@5.7.1`, and pinned `chart.js@4.6.3`.
+- `space/themes.json` — **Single source of truth** loaded by BOTH the Python pipeline (`pipeline/config.py`) and `space/app.js` / `space/worker.js` so thresholds, theme descriptions, delivery regex, wait-time masking, language/restaurant heuristics, and `DEFAULT_MAX_ROWS = 500` cannot drift.
+- `space/demo_150.csv` — 150-review demo sample with **SIMULATED** `date` and `branch` columns.
+- `space/README.md` — Hugging Face Static Space YAML header (`sdk: static`, `app_file: index.html`) and browser model card.
+- `tests/run_static_space_playwright.py` — Headless Chrome E2E verification for `space/`.
+
+### Core Python Reference App & Pipeline
 - `app.py` — Gradio web interface (models loaded once at startup, progress bar + ETA, Fix-First table, Plotly charts, CSV download).
 - `pipeline/validate.py` — CSV loader, schema/encoding validation, `DEFAULT_MAX_ROWS = 500` cap, non-English heuristic warning.
 - `pipeline/sentiment.py` — Batched CPU sentiment inference with 256-token head+tail truncation and ETA reporting.
@@ -189,7 +197,14 @@ python tests/run_edge_case_tests.py
 python evaluate.py --labels tests/fixtures/fake_labeled_sample.csv --roman-urdu tests/fixtures/fake_roman_urdu.csv --skip-star-check --out results/eval_fake.md
 python failure_analysis.py --labels tests/fixtures/fake_labeled_sample.csv --out results/failures_fake.md
 
-# Headless Playwright UI test (run while `python app.py` is running on port 7860,
+# Serve the browser-only Static Space locally:
+python -m http.server 8765 --directory space --bind 127.0.0.1
+# Open http://127.0.0.1:8765/ in your browser
+
+# Headless Chrome E2E test for the Static Space:
+python tests/run_static_space_playwright.py --url http://127.0.0.1:8765/
+
+# Headless Playwright UI test for the local Gradio app (run while `python app.py` is running on port 7860,
 # using a separate environment with `playwright` installed so requirements.txt stays clean):
 python tests/run_ui_playwright.py --url http://127.0.0.1:7860
 ```

@@ -1,0 +1,224 @@
+{
+  "version": "1.0",
+  "models": {
+    "sentiment_python": "distilbert-base-uncased-finetuned-sst-2-english",
+    "sentiment_onnx": "Xenova/distilbert-base-uncased-finetuned-sst-2-english",
+    "sentiment_dtype": "q8",
+    "sentiment_license": "Apache 2.0",
+    "sentiment_size_mb": 65.1,
+    "embeddings_python": "sentence-transformers/all-MiniLM-L6-v2",
+    "embeddings_onnx": "Xenova/all-MiniLM-L6-v2",
+    "embeddings_dtype": "q8",
+    "embeddings_license": "Apache 2.0",
+    "embeddings_size_mb": 22.6
+  },
+  "limits": {
+    "default_max_rows": 500,
+    "sample_seed": 42,
+    "max_token_length": 256,
+    "long_word_warning_threshold": 190
+  },
+  "thresholds": {
+    "distilbert_neutral_threshold": 0.75,
+    "theme_method": "sentence_level",
+    "whole_review_threshold": 0.35,
+    "sentence_level_threshold": 0.45,
+    "delivery_hybrid_threshold": 0.15
+  },
+  "severity": {
+    "serious_neg_pct_threshold": 50.0,
+    "min_mentions_to_judge": 5,
+    "low_volume_min_mentions": 10,
+    "low_volume_share": 0.03
+  },
+  "columns": {
+    "review_aliases": [
+      "review",
+      "text",
+      "comment",
+      "reviews",
+      "feedback",
+      "review_text",
+      "customer_review",
+      "message",
+      "body"
+    ],
+    "date_aliases": [
+      "date",
+      "review_date",
+      "created_at",
+      "timestamp",
+      "visit_date"
+    ],
+    "rating_aliases": [
+      "rating",
+      "stars",
+      "star_rating",
+      "score"
+    ],
+    "branch_aliases": [
+      "branch",
+      "location",
+      "store",
+      "outlet",
+      "restaurant_branch"
+    ]
+  },
+  "themes": [
+    {
+      "key": "food quality",
+      "display": "Food Quality",
+      "description": "The restaurant food quality, taste, flavor, freshness, portion size, delicious or bland and overcooked dishes."
+    },
+    {
+      "key": "delivery",
+      "display": "Delivery & Takeout",
+      "description": "Restaurant food delivery, takeout, to-go order, carryout, delivery driver, packaging, and online ordering."
+    },
+    {
+      "key": "price",
+      "display": "Price & Value",
+      "description": "Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable food, and value for money."
+    },
+    {
+      "key": "staff",
+      "display": "Staff & Service",
+      "description": "Waiter, waitress, server, and restaurant service quality: friendly, polite, attentive, or rude and unhelpful staff."
+    },
+    {
+      "key": "cleanliness",
+      "display": "Cleanliness",
+      "description": "Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary conditions, bugs, or clean dining room."
+    },
+    {
+      "key": "order accuracy",
+      "display": "Order Accuracy",
+      "description": "Wrong item brought out, missing items, forgot part of the order, mixed up orders, incorrect substitution, or order mistake."
+    },
+    {
+      "key": "wait time",
+      "display": "Wait Time",
+      "description": "Restaurant wait time, slow service, waiting forever for a table or food, long line, or quick prompt seating."
+    }
+  ],
+  "delivery_rules": {
+    "keywords": [
+      "deliver",
+      "delivery",
+      "takeout",
+      "take-out",
+      "take out",
+      "to go",
+      "driver",
+      "courier",
+      "doordash",
+      "grubhub",
+      "uber eats",
+      "order online",
+      "app"
+    ],
+    "contextual_regex": "\\b(?:delivery|takeout|take-out|take\\s+out\\s+(?:order|orders|food|menu|place|dinner|lunch|pizza|chinese|thai|indian|box|bag|window|counter|service)|(?:for|get|got|getting|order(?:ed|ing)?|do|does|did|try|tried|love|great|good|bad)\\s+take\\s+out|doordash|grubhub|uber\\s*eats|order(?:ed|ing)?\\s+online|online\\s+order(?:ing|s)?|courier|delivery\\s+driver|to-go|(?:order(?:ed|ing)?|food|meal|dinner|lunch|pizza|wings|box|bag|container|menu|items?|got|get|grab(?:bed)?)\\s+to\\s+go|to\\s+go\\s+(?:order|orders|box|boxes|bag|bags|container|containers|menu|food|meal|counter|area)|(?:phone|mobile|ordering)\\s+app|deliver(?:ed|s|ing)?\\s+(?:to\\s+(?:my|our|your|the)\\s+(?:house|home|door|office|work|hotel|place)|in\\s+\\d+|fast|quick|quickly|late|cold|hot|within|on\\s+time))\\b"
+  },
+  "wait_time_mask": {
+    "words": [
+      "wait staff",
+      "waiter",
+      "waitress",
+      "waiters",
+      "waitresses"
+    ],
+    "replacement": "staff"
+  },
+  "language_heuristics": {
+    "non_english_warning_ratio": 0.3,
+    "english_common_words": [
+      "the", "and", "was", "for", "with", "this", "that", "were", "very", "good",
+      "food", "service", "not", "but", "have", "had", "are", "you", "they", "our",
+      "great", "place", "here", "from", "just", "there", "really", "order", "time",
+      "would", "all", "one", "out", "about", "like", "back", "best", "nice", "bad"
+    ],
+    "roman_urdu_markers": [
+      "hai", "hain", "nahi", "nahin", "bohat", "bahut", "bht", "acha", "accha",
+      "achha", "khana", "khaana", "bhi", "tha", "thi", "the", "mein", "main",
+      "aur", "bilkul", "bekar", "bekaar", "zabardast", "maza", "mazaydar", "mazedar",
+      "paisa", "paise", "waqt", "der", "garam", "thanda", "taza", "safai", "ganda",
+      "mehnga", "sasta", "jaldi", "late", "kar", "kiya", "kya", "lekin", "magar",
+      "yaar", "bhai", "dost", "behtareen", "bakwas", "ghatiya", "khush", "naraz",
+      "milta", "mila", "aya", "aaya", "gaya", "karna", "hota", "hoti", "boht"
+    ]
+  },
+  "restaurant_heuristics": {
+    "min_restaurant_keywords": 2,
+    "keyword_groups": {
+      "food": ["food", "foods"],
+      "menu": ["menu", "menus"],
+      "waiter": ["waiter", "waiters"],
+      "waitress": ["waitress", "waitresses"],
+      "server": ["server", "servers", "waitstaff"],
+      "dish": ["dish", "dishes"],
+      "portion": ["portion", "portions"],
+      "meal": ["meal", "meals"],
+      "dinner": ["dinner", "dinners"],
+      "lunch": ["lunch", "lunches"],
+      "breakfast": ["breakfast", "brunch"],
+      "restaurant": ["restaurant", "restaurants", "eatery", "bistro", "diner"],
+      "appetizer": ["appetizer", "appetizers"],
+      "entree": ["entree", "entrees"],
+      "dessert": ["dessert", "desserts"],
+      "chef": ["chef", "chefs"],
+      "kitchen": ["kitchen"],
+      "burger": ["burger", "burgers"],
+      "pizza": ["pizza", "pizzas"],
+      "pasta": ["pasta", "gnocchi", "ravioli", "lasagna", "spaghetti"],
+      "sushi": ["sushi", "sashimi"],
+      "salad": ["salad", "salads"],
+      "soup": ["soup", "soups"],
+      "steak": ["steak", "steaks"],
+      "taco": ["taco", "tacos", "burrito", "burritos", "enchilada", "enchiladas"],
+      "sandwich": ["sandwich", "sandwiches", "hoagie", "sub", "panini"],
+      "fries": ["fries"],
+      "noodles": ["noodle", "noodles", "ramen", "pho"],
+      "buffet": ["buffet"],
+      "takeout": ["takeout", "take-out", "take out", "carryout", "carry-out", "to go", "to-go"],
+      "delivery": ["delivery", "deliver", "delivered"],
+      "dining": ["dine", "dined", "dining"],
+      "taste": ["taste", "tasted", "tasting", "tasty"],
+      "flavor": ["flavor", "flavors", "flavorful"],
+      "delicious": ["delicious", "yummy"],
+      "bartender": ["bartender", "bartenders"],
+      "hostess": ["hostess"],
+      "cuisine": ["cuisine"],
+      "cooked": ["cooked", "overcooked", "undercooked"],
+      "wings": ["wings"],
+      "ribs": ["ribs", "bbq", "barbecue", "brisket"],
+      "seafood": ["seafood", "shrimp", "lobster", "calamari", "oysters", "scallops"],
+      "sauce": ["sauce", "sauces", "gravy", "salsa"],
+      "table": ["table", "seated"],
+      "drinks": ["drinks", "cocktail", "cocktails"],
+      "chicken": ["chicken"],
+      "curry": ["curry", "tandoori", "naan", "paneer"],
+      "dumplings": ["dumpling", "dumplings", "dim sum"],
+      "gyro": ["gyro", "gyros", "falafel", "hummus"],
+      "pancakes": ["pancake", "pancakes", "waffle", "waffles", "omelette", "omelet"],
+      "pie": ["pie", "cheesecake", "cobbler", "strudel", "tiramisu"]
+    },
+    "non_restaurant_keywords": [
+      "barber", "barbershop", "salon", "haircut", "hairstylist", "shave", "shaving",
+      "manicure", "pedicure", "nail salon", "waxing", "massage", "day spa",
+      "dentist", "dental", "doctor", "clinic", "hospital", "urgent care", "pharmacy",
+      "optometrist", "chiropractor", "veterinarian", "pet grooming", "pet store",
+      "dog food", "cat food", "obedience classes", "kennel", "airport", "flight",
+      "airline", "boarding pass", "baggage", "tsa", "gym", "fitness", "workout",
+      "treadmill", "mechanic", "auto repair", "oil change", "tire", "dealership",
+      "car wash", "car rental", "body shop", "repair shop", "hotel room", "front desk",
+      "housekeeping", "bellhop", "motel", "apartment", "landlord", "leasing office",
+      "tenant", "plumber", "electrician", "locksmith", "dry cleaner", "laundromat",
+      "tailor", "tattoo", "piercing", "hardware", "home depot", "ace hardware",
+      "true value", "lowe's", "furniture", "couch", "mattress", "window replaced",
+      "windshield", "museum", "art gallery", "docent", "grocery store", "supermarket",
+      "walmart", "costco", "best buy", "ikea", "bookstore", "post office", "dmv",
+      "real estate", "storage unit", "moving company", "bank teller", "credit union",
+      "bowling alley", "movie theater", "cinema"
+    ]
+  }
+}

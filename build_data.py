@@ -27,7 +27,10 @@ import numpy as np
 import pandas as pd
 from datasets import load_dataset
 
+from pipeline.config import load_shared_config
 from pipeline.themes import DELIVERY_KEYWORDS, is_delivery_review
+
+_CFG = load_shared_config()
 
 SEED = 42
 INITIAL_STREAM_LIMIT = 20_000
@@ -38,7 +41,7 @@ TARGET_TOTAL = 2_000
 TARGET_LONG = 20
 LONG_WORD_THRESHOLD = 400
 MIN_WORDS = 5
-MIN_RESTAURANT_KEYWORDS = 2
+MIN_RESTAURANT_KEYWORDS = int(_CFG["restaurant_heuristics"]["min_restaurant_keywords"])
 MIN_DELIVERY_IN_SAMPLE = 150
 
 STRESS_ROWS = 5_000
@@ -50,164 +53,17 @@ TARGET_TO_LABEL_DELIVERY = 9  # 8 to 10 reviews mentioning delivery or takeout
 DATA_DIR = Path("data")
 TO_LABEL_V1_PATH = DATA_DIR / "to_label_v1.csv"
 
-# Canonical restaurant-related keywords (singular/plural mapped to canonical root so
-# "pizza" and "pizzas" count as ONE distinct keyword, requiring >= 2 distinct concepts).
+# Canonical restaurant-related keywords & non-restaurant exclusions loaded from space/themes.json
 RESTAURANT_KEYWORD_GROUPS: dict[str, tuple[str, ...]] = {
-    "food": ("food", "foods"),
-    "menu": ("menu", "menus"),
-    "waiter": ("waiter", "waiters"),
-    "waitress": ("waitress", "waitresses"),
-    "server": ("server", "servers", "waitstaff"),
-    "dish": ("dish", "dishes"),
-    "portion": ("portion", "portions"),
-    "meal": ("meal", "meals"),
-    "dinner": ("dinner", "dinners"),
-    "lunch": ("lunch", "lunches"),
-    "breakfast": ("breakfast", "brunch"),
-    "restaurant": ("restaurant", "restaurants", "eatery", "bistro", "diner"),
-    "appetizer": ("appetizer", "appetizers"),
-    "entree": ("entree", "entrees"),
-    "dessert": ("dessert", "desserts"),
-    "chef": ("chef", "chefs"),
-    "kitchen": ("kitchen",),
-    "burger": ("burger", "burgers"),
-    "pizza": ("pizza", "pizzas"),
-    "pasta": ("pasta", "gnocchi", "ravioli", "lasagna", "spaghetti"),
-    "sushi": ("sushi", "sashimi"),
-    "salad": ("salad", "salads"),
-    "soup": ("soup", "soups"),
-    "steak": ("steak", "steaks"),
-    "taco": ("taco", "tacos", "burrito", "burritos", "enchilada", "enchiladas"),
-    "sandwich": ("sandwich", "sandwiches", "hoagie", "sub", "panini"),
-    "fries": ("fries",),
-    "noodles": ("noodle", "noodles", "ramen", "pho"),
-    "buffet": ("buffet",),
-    "takeout": ("takeout", "take-out", "take out", "carryout", "carry-out", "to go", "to-go"),
-    "delivery": ("delivery", "deliver", "delivered"),
-    "dining": ("dine", "dined", "dining"),
-    "taste": ("taste", "tasted", "tasting", "tasty"),
-    "flavor": ("flavor", "flavors", "flavorful"),
-    "delicious": ("delicious", "yummy"),
-    "bartender": ("bartender", "bartenders"),
-    "hostess": ("hostess",),
-    "cuisine": ("cuisine",),
-    "cooked": ("cooked", "overcooked", "undercooked"),
-    "wings": ("wings",),
-    "ribs": ("ribs", "bbq", "barbecue", "brisket"),
-    "seafood": ("seafood", "shrimp", "lobster", "calamari", "oysters", "scallops"),
-    "sauce": ("sauce", "sauces", "gravy", "salsa"),
-    "table": ("table", "seated"),
-    "drinks": ("drinks", "cocktail", "cocktails"),
-    "chicken": ("chicken",),
-    "curry": ("curry", "tandoori", "naan", "paneer"),
-    "dumplings": ("dumpling", "dumplings", "dim sum"),
-    "gyro": ("gyro", "gyros", "falafel", "hummus"),
-    "pancakes": ("pancake", "pancakes", "waffle", "waffles", "omelette", "omelet"),
-    "pie": ("pie", "cheesecake", "cobbler", "strudel", "tiramisu"),
+    k: tuple(v) for k, v in _CFG["restaurant_heuristics"]["keyword_groups"].items()
 }
 
-# Flattened named constant for documentation/inspection
 RESTAURANT_KEYWORDS: tuple[str, ...] = tuple(
     kw for variants in RESTAURANT_KEYWORD_GROUPS.values() for kw in variants
 )
 
-# Obvious non-restaurant words/phrases to exclude
-NON_RESTAURANT_KEYWORDS: tuple[str, ...] = (
-    "barber",
-    "barbershop",
-    "salon",
-    "haircut",
-    "hairstylist",
-    "shave",
-    "shaving",
-    "manicure",
-    "pedicure",
-    "nail salon",
-    "waxing",
-    "massage",
-    "day spa",
-    "dentist",
-    "dental",
-    "doctor",
-    "clinic",
-    "hospital",
-    "urgent care",
-    "pharmacy",
-    "optometrist",
-    "chiropractor",
-    "veterinarian",
-    "pet grooming",
-    "pet store",
-    "dog food",
-    "cat food",
-    "obedience classes",
-    "kennel",
-    "airport",
-    "flight",
-    "airline",
-    "boarding pass",
-    "baggage",
-    "tsa",
-    "gym",
-    "fitness",
-    "workout",
-    "treadmill",
-    "mechanic",
-    "auto repair",
-    "oil change",
-    "tire",
-    "dealership",
-    "car wash",
-    "car rental",
-    "body shop",
-    "repair shop",
-    "hotel room",
-    "front desk",
-    "housekeeping",
-    "bellhop",
-    "motel",
-    "apartment",
-    "landlord",
-    "leasing office",
-    "tenant",
-    "plumber",
-    "electrician",
-    "locksmith",
-    "dry cleaner",
-    "laundromat",
-    "tailor",
-    "tattoo",
-    "piercing",
-    "hardware",
-    "home depot",
-    "ace hardware",
-    "true value",
-    "lowe's",
-    "furniture",
-    "couch",
-    "mattress",
-    "window replaced",
-    "windshield",
-    "museum",
-    "art gallery",
-    "docent",
-    "grocery store",
-    "supermarket",
-    "walmart",
-    "costco",
-    "best buy",
-    "ikea",
-    "bookstore",
-    "post office",
-    "dmv",
-    "real estate",
-    "storage unit",
-    "moving company",
-    "bank teller",
-    "credit union",
-    "bowling alley",
-    "movie theater",
-    "cinema",
+NON_RESTAURANT_KEYWORDS: tuple[str, ...] = tuple(
+    _CFG["restaurant_heuristics"]["non_restaurant_keywords"]
 )
 
 # Extra-strict delivery/takeout pattern for the 60-review human evaluation set so every

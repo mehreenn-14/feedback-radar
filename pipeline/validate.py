@@ -10,42 +10,25 @@ from typing import BinaryIO
 
 import pandas as pd
 
-REVIEW_COLUMN_ALIASES = (
-    "review",
-    "text",
-    "comment",
-    "reviews",
-    "feedback",
-    "review_text",
-    "customer_review",
-    "message",
-    "body",
-)
-DATE_COLUMN_ALIASES = ("date", "review_date", "created_at", "timestamp", "visit_date")
-RATING_COLUMN_ALIASES = ("rating", "stars", "star_rating", "score")
-BRANCH_COLUMN_ALIASES = ("branch", "location", "store", "outlet", "restaurant_branch")
+from .config import load_shared_config
 
-# Named constant: default row cap per UI/pipeline run for responsive free-CPU turnaround.
+_CFG = load_shared_config()
+
+REVIEW_COLUMN_ALIASES = tuple(_CFG["columns"]["review_aliases"])
+DATE_COLUMN_ALIASES = tuple(_CFG["columns"]["date_aliases"])
+RATING_COLUMN_ALIASES = tuple(_CFG["columns"]["rating_aliases"])
+BRANCH_COLUMN_ALIASES = tuple(_CFG["columns"]["branch_aliases"])
+
+# Named constant loaded from space/themes.json: default row cap per UI/pipeline run.
 # Pass max_rows=None to process the full file (used by compare.py and evaluate.py).
-DEFAULT_MAX_ROWS = 500
-DEFAULT_SAMPLE_SEED = 42
+DEFAULT_MAX_ROWS = int(_CFG["limits"]["default_max_rows"])
+DEFAULT_SAMPLE_SEED = int(_CFG["limits"]["sample_seed"])
+LONG_WORD_WARNING_THRESHOLD = int(_CFG["limits"]["long_word_warning_threshold"])
+NON_ENGLISH_WARNING_RATIO = float(_CFG["language_heuristics"]["non_english_warning_ratio"])
 
-# Words used for lightweight heuristic language check (no extra model needed)
-_ENGLISH_COMMON_WORDS = {
-    "the", "and", "was", "for", "with", "this", "that", "were", "very", "good",
-    "food", "service", "not", "but", "have", "had", "are", "you", "they", "our",
-    "great", "place", "here", "from", "just", "there", "really", "order", "time",
-    "would", "all", "one", "out", "about", "like", "back", "best", "nice", "bad",
-}
-_ROMAN_URDU_MARKERS = {
-    "hai", "hain", "nahi", "nahin", "bohat", "bahut", "bht", "acha", "accha",
-    "achha", "khana", "khaana", "bhi", "tha", "thi", "the", "mein", "main",
-    "aur", "bilkul", "bekar", "bekaar", "zabardast", "maza", "mazaydar", "mazedar",
-    "paisa", "paise", "waqt", "der", "garam", "thanda", "taza", "safai", "ganda",
-    "mehnga", "sasta", "jaldi", "late", "kar", "kiya", "kya", "lekin", "magar",
-    "yaar", "bhai", "dost", "behtareen", "bakwas", "ghatiya", "khush", "naraz",
-    "milta", "mila", "aya", "aaya", "gaya", "karna", "hota", "hoti", "boht",
-}
+# Words used for lightweight heuristic language check (shared via space/themes.json)
+_ENGLISH_COMMON_WORDS = set(_CFG["language_heuristics"]["english_common_words"])
+_ROMAN_URDU_MARKERS = set(_CFG["language_heuristics"]["roman_urdu_markers"])
 _WORD_RE = re.compile(r"[a-zA-Z]+")
 _NON_ASCII_SCRIPT_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u4E00-\u9FFF\u0400-\u04FF]")
 
@@ -147,7 +130,7 @@ def estimate_non_english_ratio(texts: list[str]) -> float:
 
 def load_and_validate_csv(
     source: str | Path | BinaryIO | bytes,
-    long_word_warning_threshold: int = 190,
+    long_word_warning_threshold: int = LONG_WORD_WARNING_THRESHOLD,
     max_rows: int | None = DEFAULT_MAX_ROWS,
     sample_seed: int = DEFAULT_SAMPLE_SEED,
 ) -> ValidationResult:
@@ -260,7 +243,7 @@ def load_and_validate_csv(
 
     # Non-English / Roman Urdu heuristic check
     non_english_ratio = estimate_non_english_ratio(out["review"].tolist())
-    non_english_warning = non_english_ratio >= 0.30
+    non_english_warning = non_english_ratio >= NON_ENGLISH_WARNING_RATIO
     if non_english_warning:
         warnings.append(
             f"Language warning: about {non_english_ratio * 100:.0f}% of reviews in this file appear "
