@@ -13,7 +13,9 @@ import gradio as gr
 import pandas as pd
 
 from pipeline import (
+    DEFAULT_MAX_ROWS,
     DEFAULT_SENTIMENT_MODEL,
+    MAX_TOKEN_LENGTH,
     THEME_MODEL_NAME,
     THEME_SIMILARITY_THRESHOLD,
     build_summary,
@@ -41,9 +43,13 @@ print(f"Models loaded on CPU in {_startup_elapsed:.1f}s.")
 def run_analysis(
     file_obj: str | None,
     is_sample: bool = False,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
     progress: gr.Progress = gr.Progress(track_tqdm=False),
 ):
-    """Run the 4-stage pipeline on an uploaded CSV (or demo sample)."""
+    """Run the 4-stage pipeline on an uploaded CSV (or demo sample).
+
+    Pass `max_rows=None` for full-file processing (used by compare.py and evaluate.py).
+    """
     if not file_obj:
         raise gr.Error("Please upload a CSV file first, or click 'Try the sample file'.")
 
@@ -51,7 +57,7 @@ def run_analysis(
     progress(0.02, desc="Validating CSV file...")
 
     try:
-        val = load_and_validate_csv(file_obj)
+        val = load_and_validate_csv(file_obj, max_rows=max_rows)
     except ValidationError as exc:
         raise gr.Error(str(exc)) from exc
 
@@ -112,6 +118,11 @@ def run_analysis(
 
     # Compose notices / warnings banner
     notice_lines: list[str] = []
+    if val.was_sampled:
+        notice_lines.append(
+            f"**Sample Notice:** Analysed a random sample of **{n_reviews:,} of {val.total_valid_rows:,} reviews** "
+            f"(per-run row cap: {max_rows:,} for fast free-CPU turnaround)."
+        )
     if is_sample:
         notice_lines.append(
             "**Demo Sample Notice:** The `date` and `branch` columns in `data/reviews_sample.csv` are "
@@ -119,14 +130,16 @@ def run_analysis(
             "(used for non-commercial, educational purposes)."
         )
     for w in val.warnings:
+        if val.was_sampled and w.startswith("Analysed a random sample"):
+            continue
         notice_lines.append(f"- {w}")
-    notices_md = "\n".join(notice_lines) if notice_lines else ""
+    notices_md = "\n\n".join(notice_lines) if notice_lines else ""
 
     # Small live timing line so performance can be re-measured on live HF Space CPU
     timing_md = (
         f"**Runtime on this CPU:** Processed **{n_reviews:,} reviews** in **{t_total:.2f}s** "
-        f"(**{sec_per_100:.2f}s per 100 reviews** — sentiment: {t_sent:.2f}s, "
-        f"themes: {t_theme:.2f}s, summary/charts: {t_sum:.2f}s)."
+        f"(**{sec_per_100:.2f}s per 100 reviews**, max {MAX_TOKEN_LENGTH} tokens head+tail — "
+        f"sentiment: {t_sent:.2f}s, themes: {t_theme:.2f}s, summary/charts: {t_sum:.2f}s)."
     )
 
     progress(1.0, desc="Done!")
@@ -190,7 +203,10 @@ Turn a CSV of customer reviews into clear sentiment, recurring themes, and a **W
             )
         with gr.Row():
             analyze_btn = gr.Button("Analyze", variant="primary")
-            sample_btn = gr.Button("Try the sample file (2,000 reviews)", variant="secondary")
+            sample_btn = gr.Button(
+                f"Try the sample file (samples {DEFAULT_MAX_ROWS:,} of 2,000 reviews)",
+                variant="secondary",
+            )
 
         notices_out = gr.Markdown(value="")
         timing_out = gr.Markdown(value="")

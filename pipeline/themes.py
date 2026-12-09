@@ -2,49 +2,52 @@
 
 from __future__ import annotations
 
+import time
 from typing import Callable
 
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
+from .sentiment import format_eta
+
 THEME_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
 # Upfront documented cosine-similarity threshold (NOT tuned on the 60 hand-labeled reviews).
-# Chosen from unlabeled topic-coverage sanity on reviews_sample.csv; evaluate.py also reports
-# a sensitivity table across [0.25, 0.30, 0.35, 0.40, 0.45].
+# Kept constant while refining theme anchor descriptions on unlabeled reviews_sample.csv;
+# evaluate.py also reports a sensitivity table across [0.25, 0.30, 0.35, 0.40, 0.45].
 THEME_SIMILARITY_THRESHOLD = 0.35
 
 DEFAULT_BATCH_SIZE = 64
 
-# Short restaurant-contextualized anchors for each of the 7 themes
+# Calibrated theme anchor descriptions (inspected on unlabeled reviews_sample.csv only)
 THEME_DEFINITIONS: dict[str, str] = {
     "food quality": (
-        "The restaurant food quality, taste, flavor, freshness, cooking, portion size, "
-        "delicious meal or bland overcooked dishes."
+        "The restaurant food quality, taste, flavor, freshness, portion size, "
+        "delicious or bland and overcooked dishes."
     ),
     "delivery": (
         "Restaurant food delivery, takeout, to-go order, carryout, delivery driver, "
         "packaging, and online ordering."
     ),
     "price": (
-        "Restaurant meal prices, food cost, expensive or overpriced menu, cheap affordable "
-        "dining, value for money, and the bill."
+        "Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable "
+        "food, and value for money."
     ),
     "staff": (
-        "Restaurant staff, waiter, waitress, server, bartender, hostess, manager, "
-        "friendly attentive customer service or rude employees."
+        "Waiter, waitress, server, and restaurant service quality: friendly, polite, "
+        "attentive, or rude and unhelpful staff."
     ),
     "cleanliness": (
         "Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary "
-        "conditions, bugs, or clean dining area."
+        "conditions, bugs, or clean dining room."
     ),
     "order accuracy": (
-        "Restaurant order accuracy, wrong food order, missing items, forgot a dish, "
-        "incorrect meal, or billing mistake."
+        "Wrong item brought out, missing items, forgot part of the order, mixed up "
+        "orders, incorrect substitution, or order mistake."
     ),
     "wait time": (
-        "Restaurant wait time, slow service, waiting for a table, long line, food took "
-        "forever, or quick prompt seating."
+        "Restaurant wait time, slow service, waiting forever for a table or food, "
+        "long line, or quick prompt seating."
     ),
 }
 
@@ -77,7 +80,7 @@ def predict_themes(
     progress_cb: Callable[[float, str], None] | None = None,
     return_scores: bool = False,
 ) -> tuple[list[list[str]], np.ndarray | None]:
-    """Embed reviews in batches and assign all themes with cosine similarity >= threshold.
+    """Embed reviews in batches with length-sorted batching and ETA reporting.
 
     SentenceTransformer automatically truncates inputs beyond its max_seq_length (256 tokens).
     Returns:
@@ -90,8 +93,14 @@ def predict_themes(
 
     model, theme_embs = load_theme_model()
     total = len(texts)
-    order = sorted(range(total), key=lambda i: len(texts[i]))
+    char_cap = 1280
+    order = sorted(range(total), key=lambda i: min(len(texts[i]), char_cap))
+    work_weights = [float(max(20, min(len(texts[i]), char_cap))) ** 1.15 for i in order]
+    total_work = sum(work_weights)
+    work_done = 0.0
+
     sim_matrix = np.zeros((total, len(THEME_NAMES)), dtype=np.float32)
+    t_start = time.perf_counter()
 
     for start in range(0, total, batch_size):
         batch_indices = order[start : start + batch_size]
@@ -106,9 +115,22 @@ def predict_themes(
         batch_sims = np.matmul(review_embs, theme_embs.T)
         sim_matrix[batch_indices] = batch_sims
 
+        work_done += sum(work_weights[start : start + batch_size])
         if progress_cb is not None:
             done = min(start + batch_size, total)
-            progress_cb(done / total, f"Detecting themes ({done:,}/{total:,} reviews)...")
+            elapsed = time.perf_counter() - t_start
+            if done >= total:
+                eta_str = ""
+            elif start == 0 or work_done <= 0:
+                eta_str = " — estimating time left..."
+            else:
+                eta = elapsed * max(0.0, total_work - work_done) / work_done
+                eta_str = f" — {format_eta(eta)}"
+            progress_cb(
+                done / total,
+                f"Detecting themes ({done:,}/{total:,} reviews){eta_str}",
+            )
+
     assigned: list[list[str]] = []
     for row in sim_matrix:
         matched = [

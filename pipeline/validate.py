@@ -25,6 +25,11 @@ DATE_COLUMN_ALIASES = ("date", "review_date", "created_at", "timestamp", "visit_
 RATING_COLUMN_ALIASES = ("rating", "stars", "star_rating", "score")
 BRANCH_COLUMN_ALIASES = ("branch", "location", "store", "outlet", "restaurant_branch")
 
+# Named constant: default row cap per UI/pipeline run for responsive free-CPU turnaround.
+# Pass max_rows=None to process the full file (used by compare.py and evaluate.py).
+DEFAULT_MAX_ROWS = 1000
+DEFAULT_SAMPLE_SEED = 42
+
 # Words used for lightweight heuristic language check (no extra model needed)
 _ENGLISH_COMMON_WORDS = {
     "the", "and", "was", "for", "with", "this", "that", "were", "very", "good",
@@ -49,6 +54,8 @@ _NON_ASCII_SCRIPT_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u4E
 class ValidationResult:
     df: pd.DataFrame
     original_row_count: int
+    total_valid_rows: int
+    was_sampled: bool
     blank_rows_dropped: int
     long_reviews_count: int
     encoding_used: str
@@ -140,13 +147,16 @@ def estimate_non_english_ratio(texts: list[str]) -> float:
 
 def load_and_validate_csv(
     source: str | Path | BinaryIO | bytes,
-    long_word_warning_threshold: int = 380,
+    long_word_warning_threshold: int = 190,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
+    sample_seed: int = DEFAULT_SAMPLE_SEED,
 ) -> ValidationResult:
     """Load and validate a restaurant reviews CSV file.
 
-    Returns a normalized DataFrame with required column `review` and optional
-    `date`, `rating`, `branch` columns. Raises ValidationError with clear,
-    non-technical messages when input cannot be analyzed.
+    When `max_rows` is set (default DEFAULT_MAX_ROWS = 1,000) and the CSV has more
+    valid reviews than `max_rows`, a reproducible random sample is selected and a clear
+    message is attached to `warnings`. Pass `max_rows=None` for full-file processing
+    (e.g., in compare.py and evaluate.py).
     """
     if isinstance(source, (str, Path)):
         path = Path(source)
@@ -230,12 +240,22 @@ def load_and_validate_csv(
     if blank_rows_dropped > 0:
         warnings.append(f"Skipped {blank_rows_dropped:,} blank review row(s).")
 
-    # Flag very long reviews that will be truncated to model max token length (512 tokens)
+    total_valid_rows = len(out)
+    was_sampled = False
+    if max_rows is not None and total_valid_rows > max_rows:
+        out = out.sample(n=max_rows, random_state=sample_seed).reset_index(drop=True)
+        was_sampled = True
+        warnings.append(
+            f"Analysed a random sample of {max_rows:,} of {total_valid_rows:,} reviews "
+            f"(per-run row cap: {max_rows:,} for fast CPU turnaround)."
+        )
+
+    # Flag very long reviews that will be truncated to 256 tokens (head + tail)
     long_reviews_count = int(out["review"].apply(lambda t: len(t.split()) > long_word_warning_threshold).sum())
     if long_reviews_count > 0:
         warnings.append(
-            f"{long_reviews_count:,} very long review(s) exceed ~{long_word_warning_threshold} words "
-            "and will be automatically truncated to the model's 512-token limit."
+            f"{long_reviews_count:,} long review(s) exceed ~{long_word_warning_threshold} words "
+            "and will be automatically truncated to 256 tokens (keeping start + end)."
         )
 
     # Non-English / Roman Urdu heuristic check
@@ -251,6 +271,8 @@ def load_and_validate_csv(
     return ValidationResult(
         df=out,
         original_row_count=original_row_count,
+        total_valid_rows=total_valid_rows,
+        was_sampled=was_sampled,
         blank_rows_dropped=blank_rows_dropped,
         long_reviews_count=long_reviews_count,
         encoding_used=encoding_used,
