@@ -112,8 +112,9 @@ function estimateNonEnglishRatio(texts, cfg) {
   if (!texts.length) return 0;
   const enWords = new Set(cfg.language_heuristics.english_common_words);
   const ruWords = new Set(cfg.language_heuristics.roman_urdu_markers);
+  const zeroEnMinWords = cfg.language_heuristics.zero_english_min_words ?? 8;
   const nonAsciiRe = /[\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u4E00-\u9FFF\u0400-\u04FF]/g;
-  const wordRe = /[a-zA-Z]+/g;
+  const wordRe = /[a-zA-Z]+(?:'[a-zA-Z]+)?/g;
 
   let nonEn = 0;
   for (const text of texts) {
@@ -123,7 +124,12 @@ function estimateNonEnglishRatio(texts, cfg) {
       nonEn++;
       continue;
     }
-    const words = (text.match(wordRe) || []).map((w) => w.toLowerCase());
+    // Fold Latin diacritics (café -> cafe, entrée -> entree) and smart apostrophes
+    const folded = text
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[\u2018\u2019]/g, "'");
+    const words = (folded.match(wordRe) || []).map((w) => w.toLowerCase());
     if (words.length < 3) continue;
     let enHits = 0;
     let ruHits = 0;
@@ -131,7 +137,7 @@ function estimateNonEnglishRatio(texts, cfg) {
       if (enWords.has(w)) enHits++;
       if (ruWords.has(w)) ruHits++;
     }
-    if ((ruHits >= 2 && ruHits >= enHits) || (words.length >= 6 && enHits === 0)) {
+    if ((ruHits >= 2 && ruHits >= enHits) || (words.length >= zeroEnMinWords && enHits === 0)) {
       nonEn++;
     }
   }
@@ -177,7 +183,7 @@ function validateCsvBuffer(arrayBuffer, cfg) {
 
   const parsed = window.Papa.parse(text, {
     header: true,
-    skipEmptyLines: "greedy",
+    skipEmptyLines: true,
   });
 
   const warnings = [];
@@ -703,7 +709,7 @@ function renderResults(ctx, workerMsg) {
   hideProgress();
   setBusy(false);
 
-  // Expose metrics cleanly for automated verification / console inspection
+  // Expose metrics & per-review rows cleanly for automated verification / console inspection
   window.__FEEDBACK_RADAR_LAST_RUN__ = {
     rows: rows.length,
     inferSec,
@@ -713,6 +719,7 @@ function renderResults(ctx, workerMsg) {
     loadInfo: workerMsg.loadInfo,
     totalWallSec: (performance.now() - runStartMs) / 1000,
   };
+  window.__FEEDBACK_RADAR_LAST_ROWS__ = rows;
 }
 
 function initWorker() {

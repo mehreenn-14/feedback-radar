@@ -85,6 +85,8 @@ async function ensureModelsLoaded(sharedConfig) {
 
   const t0 = performance.now();
   const fileSizes = new Map();
+  const expectedTotalBytes =
+    ((cfg.models.sentiment_size_mb || 65.1) + (cfg.models.embeddings_size_mb || 22.6)) * 1024 * 1024;
   let lastPost = 0;
 
   function makeProgressCallback(stageLabel) {
@@ -102,18 +104,19 @@ async function ensureModelsLoaded(sharedConfig) {
       lastPost = now;
 
       let loadedBytes = 0;
-      let totalBytes = 0;
+      let seenTotalBytes = 0;
       for (const item of fileSizes.values()) {
         loadedBytes += item.loaded;
-        totalBytes += item.total;
+        seenTotalBytes += item.total;
       }
-      const pct = totalBytes > 0 ? Math.min(100, (loadedBytes / totalBytes) * 100) : 0;
+      const denom = Math.max(seenTotalBytes, expectedTotalBytes);
+      const pct = denom > 0 ? Math.min(99, (loadedBytes / denom) * 100) : 0;
       self.postMessage({
         type: "download_progress",
         stage: stageLabel,
         file: ev.file,
         loadedBytes,
-        totalBytes,
+        totalBytes: denom,
         percent: pct,
       });
     };

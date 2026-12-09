@@ -1,0 +1,34 @@
+{
+  "first_load_sec": 28.190099999964236,
+  "worker_downloaded_mb": 87.71776866912842,
+  "network_hf_mb": 86.36063575744629,
+  "demo_150": {
+    "rows": 150,
+    "inferSec": 113.22929999995232,
+    "secPer100": 75.4861999999682,
+    "sentimentSec": 81.78679999995232,
+    "themesSec": 31.4425,
+    "loadInfo": {
+      "alreadyLoaded": false,
+      "firstLoadMs": 28190.099999964237,
+      "downloadedBytes": 91978747
+    },
+    "totalWallSec": 141.75319999998808
+  },
+  "to_label_60": {
+    "rows": 60,
+    "inferSec": 38.417900000035765,
+    "secPer100": 64.02983333339294,
+    "sentimentSec": 28.021100000023843,
+    "themesSec": 10.39680000001192,
+    "loadInfo": {
+      "alreadyLoaded": true,
+      "firstLoadMs": 0,
+      "downloadedBytes": 0
+    },
+    "totalWallSec": 38.448600000023845
+  },
+  "roman_urdu": null,
+  "console_errors": [],
+  "page_errors": []
+}

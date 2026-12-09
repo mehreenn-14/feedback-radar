@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO
@@ -25,11 +26,12 @@ DEFAULT_MAX_ROWS = int(_CFG["limits"]["default_max_rows"])
 DEFAULT_SAMPLE_SEED = int(_CFG["limits"]["sample_seed"])
 LONG_WORD_WARNING_THRESHOLD = int(_CFG["limits"]["long_word_warning_threshold"])
 NON_ENGLISH_WARNING_RATIO = float(_CFG["language_heuristics"]["non_english_warning_ratio"])
+ZERO_ENGLISH_MIN_WORDS = int(_CFG["language_heuristics"].get("zero_english_min_words", 8))
 
 # Words used for lightweight heuristic language check (shared via space/themes.json)
 _ENGLISH_COMMON_WORDS = set(_CFG["language_heuristics"]["english_common_words"])
 _ROMAN_URDU_MARKERS = set(_CFG["language_heuristics"]["roman_urdu_markers"])
-_WORD_RE = re.compile(r"[a-zA-Z]+")
+_WORD_RE = re.compile(r"[a-zA-Z]+(?:'[a-zA-Z]+)?")
 _NON_ASCII_SCRIPT_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u0900-\u097F\u4E00-\u9FFF\u0400-\u04FF]")
 
 
@@ -114,15 +116,21 @@ def estimate_non_english_ratio(texts: list[str]) -> float:
             non_english_count += 1
             continue
 
-        words = [w.lower() for w in _WORD_RE.findall(text)]
+        # Fold Latin diacritics (e.g. café -> cafe, entrée -> entree) & curly apostrophes
+        folded = (
+            unicodedata.normalize("NFKD", text.replace("\u2019", "'").replace("\u2018", "'"))
+            .encode("ascii", "ignore")
+            .decode("ascii")
+        )
+        words = [w.lower() for w in _WORD_RE.findall(folded)]
         if len(words) < 3:
             continue
         en_hits = sum(1 for w in words if w in _ENGLISH_COMMON_WORDS)
         ru_hits = sum(1 for w in words if w in _ROMAN_URDU_MARKERS)
 
         # Roman Urdu heuristic: >=2 Roman Urdu markers and more/equal markers than English stopwords,
-        # OR almost zero common English words in a review of >=6 words.
-        if (ru_hits >= 2 and ru_hits >= en_hits) or (len(words) >= 6 and en_hits == 0):
+        # OR zero common English words in a review of >= ZERO_ENGLISH_MIN_WORDS words.
+        if (ru_hits >= 2 and ru_hits >= en_hits) or (len(words) >= ZERO_ENGLISH_MIN_WORDS and en_hits == 0):
             non_english_count += 1
 
     return non_english_count / len(texts)

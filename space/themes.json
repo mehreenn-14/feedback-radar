@@ -131,11 +131,17 @@
   },
   "language_heuristics": {
     "non_english_warning_ratio": 0.3,
+    "zero_english_min_words": 8,
     "english_common_words": [
       "the", "and", "was", "for", "with", "this", "that", "were", "very", "good",
       "food", "service", "not", "but", "have", "had", "are", "you", "they", "our",
       "great", "place", "here", "from", "just", "there", "really", "order", "time",
-      "would", "all", "one", "out", "about", "like", "back", "best", "nice", "bad"
+      "would", "all", "one", "out", "about", "like", "back", "best", "nice", "bad",
+      "is", "to", "of", "in", "it", "we", "my", "on", "at", "be", "so", "as", "by",
+      "if", "or", "an", "will", "can", "too", "won't", "don't", "can't", "didn't",
+      "wasn't", "it's", "menu", "waiter", "waitress", "server", "price", "prices",
+      "expensive", "overpriced", "return", "wait", "delivery", "takeout", "restaurant",
+      "delicious", "tasty", "friendly", "rude", "slow", "cold", "hot", "clean", "dirty"
     ],
     "roman_urdu_markers": [
       "hai", "hain", "nahi", "nahin", "bohat", "bahut", "bht", "acha", "accha",
