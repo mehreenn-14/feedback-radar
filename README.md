@@ -128,7 +128,25 @@ All licenses below were verified directly from their Hugging Face model/dataset 
 
 ---
 
-## Running Locally
+## Repository Files & How to Run
+
+### Core App & Pipeline
+- `app.py` — Gradio web interface (models loaded once at startup, progress bar + ETA, Fix-First table, Plotly charts, CSV download).
+- `pipeline/validate.py` — CSV loader, schema/encoding validation, `DEFAULT_MAX_ROWS = 500` cap, non-English heuristic warning.
+- `pipeline/sentiment.py` — Batched CPU sentiment inference with 256-token head+tail truncation and ETA reporting.
+- `pipeline/themes.py` — Multi-label theme tagging (`whole_review` and `sentence_level` with hybrid delivery rule + wait-time masking).
+- `pipeline/summary.py` — Non-generative Fix-First ranking, severity flags (`Serious`, `Serious (low volume)`, `Too few to judge`), quotes, and Plotly charts.
+- `build_data.py` — Streams 20,000 rows from `Yelp/yelp_review_full` and builds `data/reviews_sample.csv`, `data/demo_150.csv`, `data/stress_5000.csv`, `data/to_label.csv`, and `data/roman_urdu_placeholder.csv`.
+
+### Evaluation, Comparison & Tests
+- `compare.py` — Compares both sentiment models (`distilbert-base-uncased-finetuned-sst-2-english` vs. `cardiffnlp/twitter-roberta-base-sentiment-latest`) and both theme methods (`whole_review` vs. `sentence_level`) on hand-labeled `data/to_label.csv` → writes `results/model_comparison.md`.
+- `evaluate.py` — Evaluates the final pipeline (`max_rows=None`) on `data/to_label.csv` (and optional `data/roman_urdu_placeholder.csv`), including confusion matrix, per-theme support & `"not reliably measured"` flags (`< 5` examples), threshold sensitivity tables (sensitivity only), and optional star-rating sanity check → writes `results/eval.md`.
+- `failure_analysis.py` — Exports all misclassified sentiment and theme cases with confidence/similarity scores → writes `results/failures.md`.
+- `tests/run_edge_case_tests.py` — Runs 8 edge-case & scale tests (empty CSV, header-only, missing column, `"text"` alias, CP1252 encoding, 500-word review, 5,000-row 500-cap test, blank/duplicate rows) → writes `results/edge_case_tests.md`.
+- `tests/run_ui_playwright.py` — Headless Playwright E2E browser test suite covering landing, demo button, progress/ETA, table, charts, CSV download, real upload, and bad-file upload → saves screenshots to `results/screenshots/`.
+- `tests/fixtures/` — Synthetic **FAKE** labeled CSVs used strictly to smoke-test `evaluate.py`, `failure_analysis.py`, and bad-label error handling (not derived from `data/to_label.csv`).
+
+### Running Locally
 
 ```bash
 python -m venv .venv
@@ -140,6 +158,26 @@ python -m venv .venv
 pip install -r requirements.txt
 python build_data.py
 python app.py
+```
+
+### Running Evaluation & Test Scripts
+
+```bash
+# After hand-labeling data/to_label.csv (and optionally data/roman_urdu_placeholder.csv):
+python compare.py
+python evaluate.py
+python failure_analysis.py
+
+# Edge-case & scale tests (writes results/edge_case_tests.md):
+python tests/run_edge_case_tests.py
+
+# Optional smoke test on synthetic fake fixtures (writes to a custom output path):
+python evaluate.py --labels tests/fixtures/fake_labeled_sample.csv --roman-urdu tests/fixtures/fake_roman_urdu.csv --skip-star-check --out results/eval_fake.md
+python failure_analysis.py --labels tests/fixtures/fake_labeled_sample.csv --out results/failures_fake.md
+
+# Headless Playwright UI test (run while `python app.py` is running on port 7860,
+# using a separate environment with `playwright` installed so requirements.txt stays clean):
+python tests/run_ui_playwright.py --url http://127.0.0.1:7860
 ```
 
 No API keys, tokens, or custom wheel index URLs are required. `requirements.txt` installs directly from standard PyPI for both local development and Hugging Face Spaces deployment.

@@ -1,0 +1,4 @@
+review_id,review,true_sentiment,true_themes
+BAD01,"Good pasta and quick service.",positive,"food quality, staff"
+BAD02,"Cold soup and slow waitress.",,"food quality, wait time"
+BAD03,"It was fine I guess.",meh,"food quality"

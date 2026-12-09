@@ -1,0 +1,13 @@
+review_id,review,true_sentiment,true_themes
+FAKE01,"The grilled salmon was fresh and flavorful, and our waiter checked on us constantly with a smile.",positive,"food quality, staff"
+FAKE02,"Ordered delivery online and the driver arrived an hour late with stone cold pizza and missing garlic knots.",negative,"delivery, food quality, order accuracy, wait time"
+FAKE03,"Prices are reasonable for lunch, though the pasta was fairly average and nothing special.",neutral,"price, food quality"
+FAKE04,"The restrooms were filthy and sticky tables had not been wiped down all afternoon.",negative,"cleanliness"
+FAKE05,"We waited forty minutes for a table even with a reservation, and service was painfully slow.",negative,"wait time, staff"
+FAKE06,"Fantastic value for money! Huge portions for under ten dollars and super quick takeout counter.",positive,"price, food quality, delivery, wait time"
+FAKE07,"They brought me the wrong burger twice and forgot my side of fries completely.",negative,"order accuracy"
+FAKE08,"Our waitress was rude and rolled her eyes when we asked for water refills.",negative,"staff"
+FAKE09,"Decent spot for a quick sandwich. Not the best I have had, not the worst either.",neutral,"food quality"
+FAKE10,"Picked up takeout on the way home; packaging was neat and the curry tasted delicious.",positive,"delivery, food quality"
+FAKE11,"Way overpriced for tiny portions. Twenty-four dollars for a bland salad is ridiculous.",negative,"price, food quality"
+FAKE12,"Spotless dining room, friendly manager, and the steak was cooked to perfection.",positive,"cleanliness, staff, food quality"
