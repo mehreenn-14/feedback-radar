@@ -335,6 +335,29 @@
 
 ---
 
-## 3. Human Failure-Case Explanations (5+ Cases — Author Section)
+## Failure cases
 
-*To be written by the human project owner after reviewing the misclassified cases above.*
+1. **Case 1**
+   - **Review ID:**
+   - **What went wrong:**
+   - **Why it failed:**
+
+2. **Case 2**
+   - **Review ID:**
+   - **What went wrong:**
+   - **Why it failed:**
+
+3. **Case 3**
+   - **Review ID:**
+   - **What went wrong:**
+   - **Why it failed:**
+
+4. **Case 4**
+   - **Review ID:**
+   - **What went wrong:**
+   - **Why it failed:**
+
+5. **Case 5**
+   - **Review ID:**
+   - **What went wrong:**
+   - **Why it failed:**

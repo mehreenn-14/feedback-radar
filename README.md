@@ -1,123 +1,83 @@
----
-title: Feedback Radar
-emoji: 🍽️
-colorFrom: red
-colorTo: yellow
-sdk: gradio
-app_file: app.py
-pinned: false
----
-
 # Feedback Radar
 
-**Feedback Radar** turns a CSV file of restaurant customer reviews into sentiment labels, recurring operational themes, interactive charts, and a plain-English **"What to Fix First"** priority list — running entirely on **free CPU hardware** with no paid APIs or secrets.
+**Feedback Radar** turns a CSV file of restaurant customer reviews into sentiment labels, recurring operational themes, interactive charts, and a plain-English **"What to Fix First"** priority list — running with **zero paid APIs, zero tokens or secrets, and free CPU / in-browser compute only**.
 
-Designed for a non-technical restaurant owner who wants fast, clear answers to three questions:
+Designed for a non-technical restaurant owner who wants clear answers to three questions:
 1. What do customers love?
 2. What are customers angry about?
 3. What should I fix first?
 
 ---
 
-## How the Pipeline Works
+## Architecture: Two-Tier Setup (Python Reference + Static Browser Space)
 
-1. **Input & Validation (`pipeline/validate.py`)** — Accepts a CSV with a review column (`review`, `text`, `comment`, etc.) and optional `date`, `rating`, and `branch` columns. Gracefully handles empty files, missing columns, blank rows, non-UTF-8 encodings, and warns when a file looks mostly non-English. Applies a default per-run row cap (`DEFAULT_MAX_ROWS = 500`, sampling deterministically and displaying *"Analysed a random sample of 500 of N reviews"*) for fast free-CPU turnaround, while keeping full-file processing available via `max_rows=None` for `compare.py` and `evaluate.py`.
-2. **Sentiment Classification (`pipeline/sentiment.py`)** — Pretrained transformer loaded **once at startup** (never per click), running batched length-sorted CPU inference with live progress and estimated time remaining (ETA). Long reviews are truncated to **256 tokens using head+tail truncation** (keeping the first 127 and last 127 content tokens + 2 special tokens) so both opening context and closing verdicts are preserved.
-   - Primary 3-class model: `cardiffnlp/twitter-roberta-base-sentiment-latest` (`negative`, `neutral`, `positive`).
-   - Comparison binary model (evaluated in `compare.py`): `distilbert-base-uncased-finetuned-sst-2-english`, with low-confidence predictions (`max_prob < 0.75`) mapped to `"neutral"` to handle the binary-to-3-class label mismatch explicitly.
-3. **Theme Tagging (`pipeline/themes.py`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 short restaurant theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`). Two methods are implemented and controlled by the `METHOD` constant (default: `"sentence_level"`, with both kept available for `compare.py` so the final choice is based on the 60-review evaluation set):
-   - **`whole_review`** (threshold `0.35`): embeds each full review into one vector and compares it to each theme description.
-   - **`sentence_level`** (default): splits each review into sentences with a lightweight rule-based regex splitter (no heavy model), embeds unique sentences in batches (with an in-memory cache), and assigns a theme if **any** sentence matches:
-     - **Standard themes (`food quality`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`):** cosine similarity `>= 0.45` (`SENTENCE_SIMILARITY_THRESHOLD`).
-     - **Delivery & Takeout (hybrid rule):** sentence must match `DELIVERY_KEYWORDS` via the contextual delivery/takeout matcher (shared with `build_data.py`) **and** have cosine similarity `>= 0.15` (`DELIVERY_HYBRID_THRESHOLD`).
-     - **Wait Time masking:** before scoring against the `wait time` theme embedding, the terms `"wait staff"`, `"waiter"`, `"waitress"`, `"waiters"`, and `"waitresses"` are masked to `"staff"` so staff titles containing `"wait"` do not trigger `wait time` (all other 6 themes still score the unmasked sentence).
-4. **Non-Generative Summary (`pipeline/summary.py`)** — No generative LLM. Ranks themes by the **number of negative mentions** (equivalent to `negative share × volume`, ties broken by `% negative`), shows `% Negative` directly beside `Mentions`, flags themes with **at least 5 mentions and over 50% negative** as **`Serious`** (or **`Serious (low volume)`** when mentions fall below `max(10, 3% of reviews)`), marks themes with **fewer than 5 mentions** as **`Too few to judge`**, extracts the 2–3 most negative customer quotes per theme, generates a plain-English summary from deterministic templates, and renders interactive Plotly charts.
+| Layer | Location | Role |
+| :--- | :--- | :--- |
+| **Deployed Static Space** | [`space/`](space/) (`index.html`, `app.js`, `worker.js`, `style.css`, `themes.json`, `demo_150.csv`, `README.md`) | Runs **100% locally in the visitor's browser** using `@huggingface/transformers@4.3.2` (quantized ONNX `q8` weights in a Web Worker), `papaparse@5.7.1`, and `chart.js@4.6.3`. No backend server, no build step, and no customer reviews ever leave the user's device. |
+| **Python Reference & Evaluation Pipeline** | `app.py`, `pipeline/`, `build_data.py`, `compare.py`, `evaluate.py`, `failure_analysis.py`, `tests/` | Reproducible CPU reference implementation (PyTorch + Hugging Face `transformers` + `sentence-transformers` + Gradio) used for data preparation, two-model and two-method comparison, evaluation, failure export, and automated Python-vs-browser parity testing. |
+| **Single Source of Truth** | `space/themes.json` (loaded by `pipeline/config.py`, `space/app.js`, and `space/worker.js`) | Stores all shared model IDs, thresholds, theme descriptions, delivery keyword rules, wait-time masking words, language heuristics, accepted column aliases, and `default_max_rows = 500` so the Python reference and browser app cannot drift. |
 
-### Threshold, Hybrid Rule & Theme Description Methodology (No Test-Set Leakage)
-- All thresholds, the hybrid delivery rule, and the wait-time masking were chosen strictly from **unlabeled data** (`data/reviews_sample.csv`) — **none of the 60 evaluation reviews in `data/to_label.csv` were inspected or used**:
-  - `THEME_SIMILARITY_THRESHOLD = 0.35` (`whole_review`) and `DISTILBERT_NEUTRAL_THRESHOLD = 0.75` (binary DistilBERT neutral mapping) were fixed up front.
-  - `SENTENCE_SIMILARITY_THRESHOLD = 0.45` (`sentence_level`) was chosen up front from unlabeled `reviews_sample.csv` because taking the max over ~9.5 sentences per review raises baseline similarity relative to a single whole-review vector (`0.40` over-triggered broad themes; `0.50` reduced rare themes too sharply).
-  - **Hybrid delivery rule (`DELIVERY_HYBRID_THRESHOLD = 0.15`):** chosen from unlabeled `reviews_sample.csv`, where pure sentence similarity at `0.45` missed most delivery/takeout reviews (`54` vs. `233` keyword-matched reviews) while letting in non-delivery sentences. Combining the contextual `DELIVERY_KEYWORDS` matcher with `>= 0.15` retains `217` of `233` keyword-matched reviews while filtering out the `16` lowest-similarity incidental mentions (such as `"to-go cup"` or `"to-go box"`).
-  - **Wait-time masking:** chosen after observing unlabeled `"wait staff"` / `"waitress"` sentences triggering `wait time`; replacing those 5 terms with `"staff"` before wait-time scoring reduced unlabeled wait-time matches from `274 -> 243` while preserving genuine wait complaints.
-- The **theme descriptions were NOT fixed up front**: they were refined after inspecting **30 unlabeled reviews** from `data/reviews_sample.csv` (15 random `order accuracy` matches and 15 random `staff` matches) while keeping the `0.35` threshold constant.
-- The **final choice between `whole_review` and `sentence_level`** (and between the two sentiment models) will be made on the 60-review evaluation set via `compare.py`, and `evaluate.py` will also report a sensitivity table across 5 threshold values.
-
-| Theme | Anchor Description (`pipeline/themes.py`) | `whole_review` (`>=0.35`) on `reviews_sample.csv` | `sentence_level` (`>=0.45`, deliv hybrid `>=0.15`, wait masked) |
-| :--- | :--- | ---: | ---: |
-| `food quality` | *"The restaurant food quality, taste, flavor, freshness, portion size, delicious or bland and overcooked dishes."* | 1,417 (70.9%) | 530 (26.5%) |
-| `price` | *"Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable food, and value for money."* | 633 (31.6%) | 219 (10.9%) |
-| `staff` | *"Waiter, waitress, server, and restaurant service quality: friendly, polite, attentive, or rude and unhelpful staff."* | 417 (20.8%) | 366 (18.3%) |
-| `wait time` | *"Restaurant wait time, slow service, waiting forever for a table or food, long line, or quick prompt seating."* | 374 (18.7%) | 243 (12.2%) |
-| `delivery` | *"Restaurant food delivery, takeout, to-go order, carryout, delivery driver, packaging, and online ordering."* | 187 (9.3%) | 217 (10.8%) |
-| `cleanliness` | *"Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary conditions, bugs, or clean dining room."* | 65 (3.2%) | 59 (2.9%) |
-| `order accuracy` | *"Wrong item brought out, missing items, forgot part of the order, mixed up orders, incorrect substitution, or order mistake."* | 24 (1.2%) | 28 (1.4%) |
+> **Why a Static Space instead of a Gradio Space?** Hugging Face now restricts Gradio Spaces for new free accounts (see the [Hugging Face Spaces Overview](https://huggingface.co/docs/hub/en/spaces-overview)). To keep Feedback Radar deployable on a free account with zero backend cost, the deployed app in `space/` is a self-contained **Static Space** (`sdk: static`, `app_file: index.html`) that executes quantized ONNX models directly in the browser, while the Python/Gradio pipeline stays in the repo as the reference and evaluation harness.
 
 ---
 
-## Models & Dataset Credits (Model Card)
+## How the 4-Stage Pipeline Works
 
-All licenses below were verified directly from their Hugging Face model/dataset cards:
+1. **Input & Validation (`pipeline/validate.py` / `space/app.js`)** — Accepts a CSV with a review column (`review`, `text`, `comment`, `reviews`, `feedback`, etc.) and optional `date`, `rating`, and `branch` columns. Rejects empty files, header-only files, and missing review columns with clear messages (clearing any prior results); drops blank rows; auto-decodes UTF-8 or CP1252; warns when a file looks mostly non-English; and caps interactive runs at `DEFAULT_MAX_ROWS = 500` (reproducible random sample, displaying *"Analysed a random sample of 500 of N reviews"*), while keeping `max_rows=None` available for `compare.py` and `evaluate.py`.
+2. **Sentiment Classification (`pipeline/sentiment.py` / `space/worker.js`)** — Loads the sentiment model **once** (never per click) and runs batched inference with a progress bar and ETA. Long reviews are truncated to **256 tokens using head+tail truncation** (first 127 + last 127 content tokens + 2 special tokens) so opening context and closing verdicts are both preserved.
+   - **Deployed model:** `distilbert-base-uncased-finetuned-sst-2-english` (browser ONNX `q8`: `Xenova/distilbert-base-uncased-finetuned-sst-2-english`), mapping low-confidence predictions (`max_prob < 0.75`) to `"neutral"` to align the binary classifier with the 3-class evaluation schema.
+   - **Comparison model (`compare.py`):** `cardiffnlp/twitter-roberta-base-sentiment-latest` (native 3-class `negative` / `neutral` / `positive`).
+3. **Theme Tagging (`pipeline/themes.py` / `space/worker.js`)** — Uses a **different technique** from sentiment: dense sentence embeddings (`sentence-transformers/all-MiniLM-L6-v2`, browser ONNX `q8`: `Xenova/all-MiniLM-L6-v2`) with multi-label cosine similarity against 7 operational theme descriptions (`food quality`, `delivery`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`).
+   - **Deployed method (`sentence_level`):** Splits each review into sentences with a rule-based regex splitter, embeds unique sentences in batches (cached in memory), and assigns a theme if **any** sentence matches:
+     - **Standard themes (`food quality`, `price`, `staff`, `cleanliness`, `order accuracy`, `wait time`):** cosine similarity `>= 0.45`.
+     - **Delivery & Takeout (hybrid rule):** sentence matches contextual `DELIVERY_KEYWORDS` **and** cosine similarity `>= 0.15`.
+     - **Wait Time masking:** replaces `"wait staff"`, `"waiter"`, `"waitress"`, `"waiters"`, `"waitresses"` with `"staff"` before scoring `wait time` so staff titles do not trigger wait complaints.
+   - **Comparison method (`whole_review`, `compare.py`):** Embeds the full review into one vector and matches at cosine similarity `>= 0.35`.
+4. **Non-Generative Summary & Charts (`pipeline/summary.py` / `space/app.js`)** — No generative LLM. Ranks themes by **negative mention count** (`negative share × volume`, ties broken by `% negative`) as **Fix First**, shows `% Negative` beside `Mentions`, flags themes with `>= 5` mentions and `> 50%` negative as **`Serious`** (or **`Serious (low volume)`** when mentions `< max(10, 3% of reviews)`), marks themes with `< 5` mentions as **`Too few to judge`**, displays the 2–3 most negative quotes with the theme-triggering sentence, builds a deterministic plain-English summary, renders sentiment-by-theme and optional monthly trend charts, and exports per-review results to `feedback_radar_results.csv`.
 
-| Component | Artifact | License | Role |
-| :--- | :--- | :--- | :--- |
-| Sentiment (3-class) | [`cardiffnlp/twitter-roberta-base-sentiment-latest`](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) | **CC BY 4.0** (`cc-by-4.0`) | Default 3-class sentiment classifier |
-| Sentiment (binary comparison) | [`distilbert-base-uncased-finetuned-sst-2-english`](https://huggingface.co/distilbert-base-uncased-finetuned-sst-2-english) | **Apache 2.0** (`apache-2.0`) | Comparison baseline in `compare.py` |
-| Theme embeddings | [`sentence-transformers/all-MiniLM-L6-v2`](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | **Apache 2.0** (`apache-2.0`) | Multi-label semantic theme matching |
-| Review dataset | [`Yelp/yelp_review_full`](https://huggingface.co/datasets/Yelp/yelp_review_full) | **Yelp Dataset License** ([Yelp Dataset Agreement](https://s3-media3.fl.yelpcdn.com/assets/srv0/engineering_pages/bea5c1e92bf3/assets/vendor/yelp-dataset-agreement.pdf)) | Source text for demo & evaluation samples (**non-commercial, educational use only**) |
+### Threshold & Description Methodology (No Test-Set Leakage)
+- All thresholds (`whole_review = 0.35`, `sentence_level = 0.45`, `delivery_hybrid = 0.15`, `distilbert_neutral = 0.75`), the hybrid delivery rule, and wait-time masking were fixed from **unlabeled data only** (`data/reviews_sample.csv`). **None of the 60 evaluation reviews in `data/to_label.csv` were used to tune any threshold.**
+- The 7 theme anchor descriptions were **not** fixed up front: they were refined once after inspecting **30 unlabeled reviews** from `data/reviews_sample.csv` (15 random `order accuracy` matches and 15 random `staff` matches) while keeping thresholds constant.
+
+| Theme | Anchor Description (`space/themes.json`) |
+| :--- | :--- |
+| `food quality` | *"The restaurant food quality, taste, flavor, freshness, portion size, delicious or bland and overcooked dishes."* |
+| `price` | *"Restaurant prices, cost, bill, expensive or overpriced menu, cheap affordable food, and value for money."* |
+| `staff` | *"Waiter, waitress, server, and restaurant service quality: friendly, polite, attentive, or rude and unhelpful staff."* |
+| `wait time` | *"Restaurant wait time, slow service, waiting forever for a table or food, long line, or quick prompt seating."* |
+| `delivery` | *"Restaurant food delivery, takeout, to-go order, carryout, delivery driver, packaging, and online ordering."* |
+| `cleanliness` | *"Restaurant cleanliness, dirty tables, filthy bathrooms, hygiene, sanitary conditions, bugs, or clean dining room."* |
+| `order accuracy` | *"Wrong item brought out, missing items, forgot part of the order, mixed up orders, incorrect substitution, or order mistake."* |
+
+---
+
+## Models & Dataset Credits (Verified Licenses)
+
+Every license below was verified directly from its Hugging Face model or dataset card:
+
+| Component | Artifact | Quantized Browser Size | License | Role |
+| :--- | :--- | ---: | :--- | :--- |
+| Sentiment (deployed, Python) | [`distilbert-base-uncased-finetuned-sst-2-english`](https://huggingface.co/distilbert-base-uncased-finetuned-sst-2-english) | — | **Apache 2.0** (`apache-2.0`) | Reference FP32 sentiment model (`max_prob < 0.75 -> neutral`) |
+| Sentiment (deployed, browser ONNX) | [`Xenova/distilbert-base-uncased-finetuned-sst-2-english`](https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english) | ~65.1 MB (`q8`) | **Apache 2.0** (inherited from base model) | Client-side browser sentiment inference |
+| Sentiment (comparison baseline) | [`cardiffnlp/twitter-roberta-base-sentiment-latest`](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) | — | **CC BY 4.0** (`cc-by-4.0`) | 3-class comparison model in `compare.py` and `results/eval.md` |
+| Theme embeddings (Python) | [`sentence-transformers/all-MiniLM-L6-v2`](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | — | **Apache 2.0** (`apache-2.0`) | Reference FP32 sentence embeddings |
+| Theme embeddings (browser ONNX) | [`Xenova/all-MiniLM-L6-v2`](https://huggingface.co/Xenova/all-MiniLM-L6-v2) | ~22.6 MB (`q8`) | **Apache 2.0** (`apache-2.0`) | Client-side browser sentence embeddings |
+| Review dataset | [`Yelp/yelp_review_full`](https://huggingface.co/datasets/Yelp/yelp_review_full) | — | **Yelp Dataset License** ([Yelp Dataset Agreement](https://s3-media3.fl.yelpcdn.com/assets/srv0/engineering_pages/bea5c1e92bf3/assets/vendor/yelp-dataset-agreement.pdf)) | Source review text for demo & evaluation samples (**non-commercial, educational use only**) |
 
 ---
 
 ## Data Preparation (`build_data.py`)
 
-- **Streaming slice only:** Streamed the first **20,000 rows** of `Yelp/yelp_review_full` (`train`, `streaming=True`) rather than downloading all 650,000 rows (`text -> review`, `label + 1 -> rating` on a 1–5 scale).
-- **Tightened restaurant filter:** Because Yelp covers all business types (barbers, airports, hardware stores, clinics, etc.), `build_data.py` defines named constants `RESTAURANT_KEYWORDS` and `NON_RESTAURANT_KEYWORDS`:
-  - Drops reviews `<5` words (`20,000 -> 19,880`, removed `120`).
-  - Requires **at least 2 distinct restaurant keyword groups** AND excludes obvious non-restaurant terms (`barber`, `salon`, `haircut`, `dentist`, `doctor`, `airport`, `gym`, `mechanic`, `car wash`, `hotel room`, `apartment`, etc.): `19,880 -> 10,918` (removed `8,962`: `2,519` non-restaurant hits + `6,443` with `<2` restaurant keywords).
+- **Streaming slice only:** Streamed the first **20,000 rows** of `Yelp/yelp_review_full` (`split="train"`, `streaming=True`; never downloaded all 650k rows), mapping `text -> review` and `label + 1 -> rating` (`1–5` stars) into `data/yelp_slice.csv`.
+- **Tightened restaurant filter:** Dropped reviews `< 5` words (`20,000 -> 19,880`), then required at least **2 distinct `RESTAURANT_KEYWORDS` groups** and excluded obvious non-restaurant terms (`NON_RESTAURANT_KEYWORDS`: barber, salon, haircut, dentist, doctor, airport, gym, mechanic, car wash, hotel room, apartment, etc.): `19,880 -> 10,918` (`8,962` removed).
 - **PII scan:** Dropped **67** reviews matching email (`0`), phone number (`3`), or URL (`65`) regex patterns (`10,918 -> 10,851` clean restaurant reviews).
-- **Delivery / takeout coverage:** Defined a named `DELIVERY_KEYWORDS` constant (`deliver`, `delivery`, `takeout`, `take-out`, `take out`, `to go`, `driver`, `courier`, `doordash`, `grubhub`, `uber eats`, `order online`, `app`) with contextual matching to avoid false positives like `"want to go back"`.
-  - `data/reviews_sample.csv` (`2,000` reviews, balanced `400` per star `1–5`, plus `20` long reviews `>=500` words for truncation testing) contains **233 delivery/takeout reviews** (`225` strong non-`"app"` matches, exceeding the `>=150` target).
-  - `data/to_label.csv` (`60` reviews, star ratings hidden, empty `true_sentiment` and `true_themes`) includes **9 delivery/takeout reviews**, **16 three-star reviews** alongside mixed/sarcastic cases, and **0 non-restaurant reviews**.
-- **Simulated demo columns & quick demo file:** For `data/reviews_sample.csv` and `data/demo_150.csv` **ONLY**, `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) are **SIMULATED** for UI demonstration. `data/demo_150.csv` is a balanced 150-review subset (`30` per star, including `20` delivery/takeout reviews) used by the app's **"Try the sample file"** button so the live demo finishes in about a minute on free CPU. Both this README and the app label them clearly as simulated.
-- **Scale & stretch-goal files:**
-  - `data/stress_5000.csv`: `5,000` rows sampled/duplicated from `reviews_sample.csv` for scale testing.
-  - `data/roman_urdu_placeholder.csv`: header-only (`review,true_sentiment`) for human-authored Roman Urdu / mixed-language evaluation.
+- **Delivery / takeout coverage:** Contextual `DELIVERY_KEYWORDS` matching guaranteed **233 delivery/takeout reviews** inside `data/reviews_sample.csv` (`2,000` reviews, balanced `400` per star `1–5`, plus `20` long reviews `>= 500` words to test truncation).
+- **Demo files (SIMULATED metadata):** `data/reviews_sample.csv` and `data/demo_150.csv` (copied to `space/demo_150.csv`, `150` balanced reviews with `20` delivery/takeout reviews) include **SIMULATED** `date` (`2025-01-01` to `2025-12-31`) and `branch` (`Downtown`, `Midtown`, `Westside`) columns, explicitly labeled as simulated in both the app and this README.
+- **Scale & stretch files:** `data/stress_5000.csv` (`5,000` rows for scale testing) and `data/roman_urdu_placeholder.csv` (header-only `review,true_sentiment` ready for Roman Urdu evaluation).
 
 ---
 
-## Supported Languages, Limitations, Bias & Misuse Risks
-
-- **Supported languages:** **English only.** Both `twitter-roberta-base-sentiment-latest` and `all-MiniLM-L6-v2` are English models. Accuracy on Urdu, Roman Urdu, and code-switched reviews is noticeably lower; the app displays a permanent language notice and triggers an automatic warning when an uploaded CSV appears mostly non-English.
-- **Dataset coverage limitation (dine-in skew):** Yelp's public review corpus predominantly reflects **dine-in** restaurant visits (and largely predates modern third-party delivery apps such as DoorDash and Uber Eats). Delivery and takeout reviews had to be explicitly oversampled to guarantee evaluation coverage (`233` of `2,000` sample reviews), and modern app/courier complaints remain underrepresented compared with dine-in reviews.
-- **Sarcasm, mixed reviews & truncation:** Sarcastic praise (*"great job making us wait an hour"*) and mixed reviews (*"amazing pasta, rude server"*) remain challenging for single-label sentiment classifiers. Reviews exceeding `256` tokens are truncated with head+tail truncation (keeping opening + closing 127 content tokens for sentiment; head `256` tokens for MiniLM embeddings), which can omit complaints mentioned only in the middle of very long reviews.
-- **Bias & misuse risks:** Pretrained social-media and web corpora can encode demographic, regional, or dialect biases (for example, scoring informal or non-standard English differently). **Do not use automated review scores as the sole basis for firing, penalizing, or disciplining individual staff members** — always inspect the underlying customer quotes and verify context directly.
-
----
-
-## Measured Timings (Local CPU)
-
-> **Important:** All timings below were measured **locally** on a 2-physical-core / 4-thread laptop CPU (PyTorch default `2` threads, FP32, batch size `8` for sentiment, `64` for theme embeddings, length-sorted batching). After deploying to a Hugging Face Space, check the live **"Runtime on this CPU"** line displayed directly in the app to re-measure on the Space's free CPU.
-
-| Workload | Rows | Truncation | Total Time (Local CPU) | Sec / 100 Reviews | Breakdown |
-| :--- | ---: | :--- | ---: | ---: | :--- |
-| Startup model load (once) | — | — | 4.31s | — | Sentiment + MiniLM loaded once & cached |
-| `data/demo_150.csv` ("Try the sample file", `sentence_level`) | 150 | **256 head+tail** | **63.57s** (~1.1 min) | 42.38s | validate 0.03s · sentiment 50.47s · themes 12.80s · summary 0.28s |
-| Default UI cap (`DEFAULT_MAX_ROWS = 500`) | 500 | **256 head+tail** | ~187s (~3.1 min) | 37.44s | Sampled automatically from larger files; full-file mode via `max_rows=None` |
-| `data/reviews_sample.csv` (earlier baseline) | 2,000 | 512 head | 828.67s | 41.43s | validate 0.25s · sentiment 726.29s · themes 101.50s · summary 0.62s |
-| `data/reviews_sample.csv` (current) | 2,000 | **256 head+tail** | **748.73s** | **37.44s** | validate 0.24s · sentiment 639.47s · themes 108.97s · summary 0.05s |
-| `data/stress_5000.csv` (full-file stress test) | 5,000 | 512 head | 2,197.71s | 43.95s | validate 0.71s · sentiment 1,866.84s · themes 329.20s · summary 0.97s |
-
-**Theme-stage comparison on rebuilt `data/demo_150.csv` (`150` reviews, `1,382` sentences, `20` delivery/takeout reviews, local CPU):**
-- `whole_review` (`>= 0.35`): **9.28s** (`6.19s / 100 reviews`)
-- `sentence_level` (`>= 0.45` std, hybrid delivery `>= 0.15`, wait-time masked, cold uncached): **11.73s** (`7.82s / 100 reviews`, **1.26×** `whole_review`)
-
-**256-token head+tail vs. 512-token agreement on `data/reviews_sample.csv` (`N=2,000`):**
-- `369 / 2,000` reviews (`18.4%`) exceeded 254 content tokens and were truncated.
-- Agreement on the 369 truncated reviews: **351 / 369 (95.12%)**.
-- Overall agreement across all 2,000 reviews: **1,982 / 2,000 (99.10%)**.
-
----
-
-## How the evaluation labels were made
+## How the Evaluation Labels Were Made
 
 The evaluation labels for the 60 reviews in `data/to_label.csv` (tracked in `data/labels_review.csv` and `data/labeling_sheet.xlsx`, with Yelp star ratings hidden) were **first drafted by an AI assistant, then reviewed and corrected by me**.
 
@@ -129,46 +89,151 @@ The evaluation labels for the 60 reviews in `data/to_label.csv` (tracked in `dat
 | Rows not yet reviewed (`reviewed = no`) | 53 / 60 (88.3%) |
 | Rows changed by me (`changed = yes`) | 3 (42.9% of reviewed rows) |
 
----
-
-## Model Comparison & Evaluation Results
-
-*Evaluation scripts are ready; results will be populated once label review is finalized and `compare.py`, `evaluate.py`, and `failure_analysis.py` are run (including optional Roman Urdu reviews in `data/roman_urdu_placeholder.csv`).*
-
-- **Model & theme comparison (`compare.py`):** Compares `distilbert-base-uncased-finetuned-sst-2-english` (neutral threshold `0.75`) vs. `cardiffnlp/twitter-roberta-base-sentiment-latest` (accuracy, macro-F1, sec/100 reviews) AND compares `whole_review` vs. `sentence_level` theme tagging (per-theme precision, recall, F1, labeled support counts marking `< 5` as *"not reliably measured"*, overall micro/macro-F1, and sec/100 reviews) on the 60 evaluation reviews, saving results to `results/model_comparison.md`.
-- **Pipeline evaluation (`evaluate.py`):** Will report sentiment accuracy, per-class precision/recall/F1, confusion matrix, multi-label theme precision/recall **with labeled support count for every theme** (marking any theme with `< 5` labeled examples as *"not reliably measured"*), threshold sensitivity tables, and Roman Urdu accuracy delta.
-- **Secondary sanity check (star ratings):** Will report agreement between pipeline sentiment and Yelp star ratings across the full 2,000-row sample. **Star ratings are NOT ground truth** (e.g., 3-star reviews are often mixed or mildly negative, and some 4-star reviews complain about wait time or price).
-- **Failure analysis (`failure_analysis.py`):** Will export misclassified reviews for human inspection and 5+ written failure-case explanations.
+Because `53 / 60` rows are still pending human review, these labels should be treated as **AI-drafted and partially human-reviewed** rather than fully hand-labeled ground truth.
 
 ---
 
-## Repository Files & How to Run
+## Model & Theme Method Comparison (`results/model_comparison.md`)
 
-### Deployed Browser Static Space (`space/`)
-Because free Hugging Face accounts now deploy **Static Spaces**, the browser-ready deployment lives in `space/` (zero build step, runs 100% locally in the visitor's browser via `@huggingface/transformers@4.3.2` in a Web Worker):
-- `space/index.html`, `space/app.js`, `space/worker.js`, `space/style.css` — Client-side UI + Web Worker running quantized ONNX models (`Xenova/distilbert-base-uncased-finetuned-sst-2-english` `q8` ~65.1 MB + `Xenova/all-MiniLM-L6-v2` `q8` ~22.6 MB; both Apache 2.0), pinned `papaparse@5.7.1`, and pinned `chart.js@4.6.3`.
-- `space/themes.json` — **Single source of truth** loaded by BOTH the Python pipeline (`pipeline/config.py`) and `space/app.js` / `space/worker.js` so thresholds, theme descriptions, delivery regex, wait-time masking, language/restaurant heuristics, and `DEFAULT_MAX_ROWS = 500` cannot drift.
-- `space/demo_150.csv` — 150-review demo sample with **SIMULATED** `date` and `branch` columns.
-- `space/README.md` — Hugging Face Static Space YAML header (`sdk: static`, `app_file: index.html`) and browser model card.
-- `tests/run_static_space_playwright.py` — Headless Chrome E2E verification for `space/`.
+Evaluated on all **60** reviews in `data/to_label.csv` (`max_rows=None`, local CPU, 256-token head+tail truncation):
 
-### Core Python Reference App & Pipeline
-- `app.py` — Gradio web interface (models loaded once at startup, progress bar + ETA, Fix-First table, Plotly charts, CSV download).
-- `pipeline/validate.py` — CSV loader, schema/encoding validation, `DEFAULT_MAX_ROWS = 500` cap, non-English heuristic warning.
-- `pipeline/sentiment.py` — Batched CPU sentiment inference with 256-token head+tail truncation and ETA reporting.
-- `pipeline/themes.py` — Multi-label theme tagging (`whole_review` and `sentence_level` with hybrid delivery rule + wait-time masking).
-- `pipeline/summary.py` — Non-generative Fix-First ranking, severity flags (`Serious`, `Serious (low volume)`, `Too few to judge`), quotes, and Plotly charts.
-- `build_data.py` — Streams 20,000 rows from `Yelp/yelp_review_full` and builds `data/reviews_sample.csv`, `data/demo_150.csv`, `data/stress_5000.csv`, `data/to_label.csv`, and `data/roman_urdu_placeholder.csv`.
+### 1. Sentiment Model Comparison
 
-### Evaluation, Comparison & Tests
-- `compare.py` — Compares both sentiment models (`distilbert-base-uncased-finetuned-sst-2-english` vs. `cardiffnlp/twitter-roberta-base-sentiment-latest`) and both theme methods (`whole_review` vs. `sentence_level`) on `data/to_label.csv` → writes `results/model_comparison.md`.
-- `evaluate.py` — Evaluates the final pipeline (`max_rows=None`) on `data/to_label.csv` (and optional `data/roman_urdu_placeholder.csv`), including confusion matrix, per-theme support & `"not reliably measured"` flags (`< 5` examples), threshold sensitivity tables (sensitivity only), and optional star-rating sanity check → writes `results/eval.md`.
-- `failure_analysis.py` — Exports all misclassified sentiment and theme cases with confidence/similarity scores → writes `results/failures.md`.
-- `tests/run_edge_case_tests.py` — Runs 8 edge-case & scale tests (empty CSV, header-only, missing column, `"text"` alias, CP1252 encoding, 500-word review, 5,000-row 500-cap test, blank/duplicate rows) → writes `results/edge_case_tests.md`.
-- `tests/run_ui_playwright.py` — Headless Playwright E2E browser test suite covering landing, demo button, progress/ETA, table, charts, CSV download, real upload, and bad-file upload → saves screenshots to `results/screenshots/`.
-- `tests/fixtures/` — Synthetic **FAKE** labeled CSVs used strictly to smoke-test `evaluate.py`, `failure_analysis.py`, and bad-label error handling (not derived from `data/to_label.csv`).
+| Model | Label Handling | Accuracy | Macro-F1 | Sec / 100 Reviews (Local CPU) |
+| :--- | :--- | ---: | ---: | ---: |
+| `distilbert-base-uncased-finetuned-sst-2-english` *(selected)* | `max_prob < 0.75 -> neutral` | **0.800** | 0.577 | **19.61s** |
+| `cardiffnlp/twitter-roberta-base-sentiment-latest` | native 3-class | 0.750 | **0.588** | 44.17s |
 
-### Running Locally
+**Selection rationale:** Macro-F1 is within `1.1` points (`0.577` vs. `0.588`), while DistilBERT SST-2 scores **+5.0 points higher in accuracy** (`0.800` vs. `0.750`), runs **2.25× faster** on CPU, and is roughly half the quantized browser download size (~65.1 MB ONNX `q8` under Apache 2.0).
+
+### 2. Theme Method Comparison (`whole_review` vs. `sentence_level`)
+
+| Method | Threshold | Micro-P | Micro-R | Micro-F1 | Macro-F1 (support >= 5) | Sec / 100 Reviews (Local CPU) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `whole_review` | `0.35` | 0.758 | 0.522 | 0.618 | 0.399 | 10.71s |
+| `sentence_level` *(selected)* | `0.45` (delivery hybrid `0.15`, wait masked) | **0.830** | 0.319 | 0.461 | **0.432** | **9.65s** |
+
+| Theme | Support | `whole_review` P / R / F1 | `sentence_level` P / R / F1 | Note |
+| :--- | ---: | :--- | :--- | :--- |
+| `food quality` | 54 | 0.957 / 0.815 / 0.880 | 0.933 / 0.259 / 0.406 | |
+| `delivery` | 3 | 0.429 / 1.000 / 0.600 | 0.333 / 1.000 / 0.500 | *not reliably measured* |
+| `price` | 23 | 0.500 / 0.435 / 0.465 | 0.857 / 0.261 / 0.400 | |
+| `staff` | 33 | 0.917 / 0.333 / 0.489 | 1.000 / 0.364 / 0.533 | |
+| `cleanliness` | 6 | 1.000 / 0.167 / 0.286 | 1.000 / 0.167 / 0.286 | |
+| `order accuracy` | 5 | 0.000 / 0.000 / 0.000 | 1.000 / 0.200 / 0.333 | |
+| `wait time` | 14 | 0.375 / 0.214 / 0.273 | 0.875 / 0.500 / 0.636 | |
+
+**Selection rationale:** `sentence_level` wins on Macro-F1 across themes with `>= 5` examples (`0.432` vs. `0.399`), improves precision across non-food operational themes (`order accuracy` `0.000 -> 0.333`, `wait time` `0.273 -> 0.636`, `staff` `0.489 -> 0.533`), runs slightly faster (`9.65s` vs. `10.71s / 100`), and lets the UI show the exact triggering sentence in customer quotes.
+
+---
+
+## Evaluation Results (Both Pipelines) & Parity
+
+### A. Python Reference Pipeline (`results/eval.md`, `N = 60`)
+*(Reference evaluation run with `cardiffnlp/twitter-roberta-base-sentiment-latest` + `sentence_level` `all-MiniLM-L6-v2` FP32; DistilBERT FP32 comparison & threshold sensitivity are included in `results/model_comparison.md` and `results/eval.md`.)*
+
+- **Sentiment:** Accuracy = **0.750** (45/60) | Macro-F1 = **0.588**
+
+| Class | Support | Precision | Recall | F1 | | True \ Pred | neg | neu | pos |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- | ---: | ---: | ---: |
+| negative | 21 | 0.750 | 0.714 | 0.732 | | **negative** | 15 | 3 | 3 |
+| neutral | 8 | 0.250 | 0.125 | 0.167 | | **neutral** | 3 | 1 | 4 |
+| positive | 31 | 0.806 | 0.935 | 0.866 | | **positive** | 2 | 0 | 29 |
+
+- **Themes (`sentence_level`, FP32):** Micro P / R / F1 = `0.830 / 0.319 / 0.461` | Macro-F1 (support `>= 5`, 6/7 themes) = **0.432** (per-theme breakdown in the table above; full threshold sensitivity tables for `0.35–0.55` theme threshold and `0.60–0.90` DistilBERT neutral threshold are in `results/eval.md` — sensitivity only, not used for tuning).
+- **Roman Urdu stretch set:** Skipped (`data/roman_urdu_placeholder.csv` currently has 0 rows).
+- **Secondary star-rating sanity check:** Supported in `evaluate.py` (omitted when run with `--skip-star-check`). Star ratings are **not** ground truth (3-star reviews are often mixed, and 4-star reviews frequently complain about price or wait time).
+
+### B. Deployed Browser ONNX Pipeline (`results/eval_browser.md`, `N = 60`)
+*(Evaluated directly through headless Chrome on `space/index.html` running `Xenova/distilbert-base-uncased-finetuned-sst-2-english` `q8` + `Xenova/all-MiniLM-L6-v2` `q8`.)*
+
+- **Sentiment:** Accuracy = **0.800** (48/60) | Macro-F1 = **0.573**
+
+| Class | Support | Precision | Recall | F1 | | True \ Pred | neg | neu | pos |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- | ---: | ---: | ---: |
+| negative | 21 | 0.800 | 0.952 | 0.870 | | **negative** | 20 | 0 | 1 |
+| neutral | 8 | 0.000 | 0.000 | 0.000 | | **neutral** | 2 | 0 | 6 |
+| positive | 31 | 0.800 | 0.903 | 0.848 | | **positive** | 3 | 0 | 28 |
+
+- **Themes (`sentence_level`, ONNX `q8`):** Micro P / R / F1 = `0.804 / 0.297 / 0.434` | Macro-F1 (support `>= 5`, 6/7 themes) = **0.400**
+
+| Theme | Support | Predicted | Precision | Recall | F1 | Reliability |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| `food quality` | 54 | 14 | 0.929 | 0.241 | 0.382 | |
+| `delivery` | 3 | 9 | 0.333 | 1.000 | 0.500 | *not reliably measured* |
+| `price` | 23 | 7 | 0.857 | 0.261 | 0.400 | |
+| `staff` | 33 | 12 | 1.000 | 0.364 | 0.533 | |
+| `cleanliness` | 6 | 2 | 0.500 | 0.167 | 0.250 | |
+| `order accuracy` | 5 | 1 | 1.000 | 0.200 | 0.333 | |
+| `wait time` | 14 | 6 | 0.833 | 0.357 | 0.500 | |
+
+### C. Python FP32 vs. Browser ONNX `q8` Parity (`results/eval_browser.md`)
+Comparing the Python FP32 DistilBERT + MiniLM pipeline directly against the deployed browser ONNX `q8` pipeline on the exact same reviews:
+
+- **Sentiment agreement:** `to_label.csv` **58 / 60 (96.67%)** · `demo_150.csv` **144 / 150 (96.00%)** · Combined **202 / 210 (96.19%)** *(exceeds the 95% parity bar; the 8 differing reviews are quantization boundary flips near the `0.75` neutral cutoff)*.
+
+| Theme | `to_label.csv` (60) | `demo_150.csv` (150) | Combined (210) |
+| :--- | ---: | ---: | ---: |
+| `food quality` | 55/60 (91.7%) | 138/150 (92.0%) | 193/210 (91.9%) |
+| `delivery` | 60/60 (100.0%) | 150/150 (100.0%) | 210/210 (100.0%) |
+| `price` | 60/60 (100.0%) | 146/150 (97.3%) | 206/210 (98.1%) |
+| `staff` | 60/60 (100.0%) | 148/150 (98.7%) | 208/210 (99.0%) |
+| `cleanliness` | 59/60 (98.3%) | 149/150 (99.3%) | 208/210 (99.0%) |
+| `order accuracy` | 60/60 (100.0%) | 149/150 (99.3%) | 209/210 (99.5%) |
+| `wait time` | 58/60 (96.7%) | 142/150 (94.7%) | 200/210 (95.2%) |
+
+---
+
+## Edge-Case, Scale & Timing Results (Local Measurements)
+
+> All timings below were measured **locally** on a 2-physical-core / 4-thread laptop CPU. Both apps display a live timing line after each run so you can re-measure on your own hardware or the live Space.
+
+| Test Case | Python (`results/edge_case_tests.md`) | Deployed Browser (`results/edge_case_tests_browser.md`) |
+| :--- | :--- | :--- |
+| 1. Empty CSV (0 bytes) | **PASS** — clean error (`0.000s`) | **PASS** — clean error, old results cleared (`0.39s`) |
+| 2. Header-only CSV (0 rows) | **PASS** — clean error (`0.004s`) | **PASS** — clean error, old results cleared (`0.36s`) |
+| 3. Missing review column | **PASS** — lists expected & found columns (`0.002s`) | **PASS** — lists expected & found columns, clears old results (`0.56s`) |
+| 4. Alternate column (`"text"`) | **PASS** — normalized to `review`, date parsed (`0.32s`) | **PASS** — normalized to `review`, trend chart rendered (`0.13s`) |
+| 5. Non-UTF-8 / accented CP1252 | **PASS** — auto-decoded CP1252 (`0.24s`) | **PASS** — auto-decoded CP1252, **no** false non-English warning (`0.41s`) |
+| 6. Long review (508 words) | **PASS** — truncated to 256 tokens start+end (`1.45s`) | **PASS** — truncated to 256 tokens start+end (`0.85s`) |
+| 7. 5,000-row file (`stress_5000.csv`) | **PASS** — 500-row cap notice (`323.81s`, RoBERTa) | **PASS** — 500-row cap notice (`314.46s`, `62.89s/100`) |
+| 8. Blank & duplicate rows | **PASS** — blank dropped, duplicates kept (`0.32s`) | **PASS** — `Skipped 1 blank review row(s).`, 4 valid rows (`0.26s`) |
+
+- **Browser first-load & demo timings (local Chrome):** one-time model download `87.72 MB` (`28.2s` warm CDN / `174.1s` cold, cached thereafter); `demo_150.csv` (150 rows): `99–113s` (`66–75s / 100 reviews`, `0` console errors, `0` page errors).
+- **256-token head+tail vs. 512-token agreement on `reviews_sample.csv` (`N = 2,000`):** `1,982 / 2,000` (**99.10%** overall; `95.12%` on the 369 truncated reviews).
+
+---
+
+## Known Limitations
+
+- **Small evaluation set:** 60 evaluation reviews (with `7/60` human-reviewed so far) produce wide confidence intervals; metrics should be treated as directional rather than definitive.
+- **Rare themes have low support:** `delivery` has only `3` positive examples in `data/to_label.csv` (*not reliably measured*), and `order accuracy` (`5`) and `cleanliness` (`6`) are also small.
+- **English-only models:** Both DistilBERT SST-2 and `all-MiniLM-L6-v2` are English models. Accuracy on Urdu, Roman Urdu, and mixed-language reviews is lower. The UI shows a permanent language notice and triggers an automatic warning when an uploaded CSV appears mostly non-English.
+- **Neutral sensitivity on binary DistilBERT:** Because SST-2 is sharply confident, few reviews fall below `max_prob < 0.75`, giving `0.000` neutral recall on the 8 neutral reviews (though overall accuracy is `0.800`).
+- **Simulated demo metadata:** `date` and `branch` columns in `data/reviews_sample.csv` and `demo_150.csv` are **SIMULATED** for UI demonstration only.
+- **Yelp dine-in skew:** `Yelp/yelp_review_full` largely reflects dine-in visits and predates modern third-party delivery apps; delivery/takeout reviews had to be oversampled to ensure coverage.
+- **Truncation & quote context:** Reviews over 256 tokens use head+tail truncation (middle details can be omitted), and negative quotes display the sentence that triggered the theme inside an overall-negative review (which can occasionally look neutral on its own).
+
+---
+
+## Bias & Misuse Risks
+
+- **Pretrained corpus bias:** Social-media and web-trained models can carry regional, dialect, or cultural biases and may score informal English or non-Western cuisine terms inconsistently.
+- **Do not use for punitive HR decisions:** Automated sentiment and theme scores are meant to highlight operational patterns worth reading directly — **never** use automated scores alone to fire, discipline, or penalize individual staff members.
+- **Privacy:** In the deployed browser Space, all CSV parsing and model inference run locally inside the user's browser; no reviews are sent to any server. Demo reviews from Yelp were pre-filtered with regex PII checks (`67` reviews containing emails, phone numbers, or URLs dropped).
+
+---
+
+## How to Run Locally
+
+### 1. Run the Deployed Static Browser App (`space/`)
+
+```bash
+python -m http.server 8765 --directory space --bind 127.0.0.1
+# Open http://127.0.0.1:8765/ in Chrome, Edge, or Firefox
+```
+
+### 2. Run the Python Reference App & Evaluation Scripts
 
 ```bash
 python -m venv .venv
@@ -180,33 +245,16 @@ python -m venv .venv
 pip install -r requirements.txt
 python build_data.py
 python app.py
-```
 
-### Running Evaluation & Test Scripts
-
-```bash
-# Once label review in data/to_label.csv (and optionally data/roman_urdu_placeholder.csv) is ready:
+# Comparison, evaluation, failure export & edge-case tests:
 python compare.py
-python evaluate.py
+python evaluate.py --skip-star-check
 python failure_analysis.py
-
-# Edge-case & scale tests (writes results/edge_case_tests.md):
 python tests/run_edge_case_tests.py
 
-# Optional smoke test on synthetic fake fixtures (writes to a custom output path):
-python evaluate.py --labels tests/fixtures/fake_labeled_sample.csv --roman-urdu tests/fixtures/fake_roman_urdu.csv --skip-star-check --out results/eval_fake.md
-python failure_analysis.py --labels tests/fixtures/fake_labeled_sample.csv --out results/failures_fake.md
-
-# Serve the browser-only Static Space locally:
-python -m http.server 8765 --directory space --bind 127.0.0.1
-# Open http://127.0.0.1:8765/ in your browser
-
-# Headless Chrome E2E test for the Static Space:
-python tests/run_static_space_playwright.py --url http://127.0.0.1:8765/
-
-# Headless Playwright UI test for the local Gradio app (run while `python app.py` is running on port 7860,
-# using a separate environment with `playwright` installed so requirements.txt stays clean):
-python tests/run_ui_playwright.py --url http://127.0.0.1:7860
+# Headless Chrome browser evaluation & parity (run Playwright in a separate venv so requirements.txt stays clean):
+python tests/run_browser_eval.py --phase browser
+python tests/run_browser_eval.py --phase parity-eval
 ```
 
-No API keys, tokens, or custom wheel index URLs are required. `requirements.txt` installs directly from standard PyPI for both local development and Hugging Face Spaces deployment.
+No API keys, tokens, or custom wheel URLs are required. `requirements.txt` installs directly from standard PyPI.
